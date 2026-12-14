@@ -211,8 +211,9 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   outputs, where before it was an error with no output at all. When nothing
   answers, ping gives up one second after its last packet instead of ten,
   which left the traceroute no time. When the time runs out, the output says
-  which command it stopped. A target that starts with a dash, or a name with
-  a port, is refused here and in the route check.
+  which command it stopped. A target that starts with a dash, which ping would
+  have read as an option, or a name with a port, is refused before anything
+  runs.
 
 ## [0.2.0] — 2026-12-14
 

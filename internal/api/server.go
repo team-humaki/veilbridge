@@ -270,6 +270,9 @@ func (s *Server) register() {
 		OperationID: "listInterfaces", Method: http.MethodGet, Path: "/network/interfaces",
 		Summary: "L3 interfaces as the router's network daemon sees them",
 		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+		// 401: no valid token. 501: this platform has no network daemon.
+		// 502: the daemon did not answer.
+		Errors: []int{http.StatusUnauthorized, http.StatusBadGateway, http.StatusNotImplemented},
 	}, s.listInterfaces)
 	huma.Register(s.api, huma.Operation{
 		OperationID: "stageWAN", Method: http.MethodPut, Path: "/network/wan",
@@ -291,11 +294,18 @@ func (s *Server) register() {
 		OperationID: "getWAN", Method: http.MethodGet, Path: "/network/wan",
 		Summary: "The uplink, and which rule identified it",
 		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+		// 401: no valid token. 404: the device has no uplink (ErrNoWAN). 501: platform cannot answer.
+		// 502: the network daemon did not answer. Without these, Huma only emits
+		// a generic default error and generated clients treat 404 as "no such endpoint".
+		Errors: []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway, http.StatusNotImplemented},
 	}, s.getWAN)
 	huma.Register(s.api, huma.Operation{
 		OperationID: "getLAN", Method: http.MethodGet, Path: "/network/lan",
 		Summary: "The local network, its address handout and its clients",
 		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+		// 401: no valid token. 404: the device has no local network (ErrNoLAN).
+		// 501: platform cannot read one. 502: the network daemon did not answer.
+		Errors: []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway, http.StatusNotImplemented},
 	}, s.getLAN)
 	huma.Register(s.api, huma.Operation{
 		OperationID: "getFirewall", Method: http.MethodGet, Path: "/firewall",
@@ -334,6 +344,12 @@ func (s *Server) register() {
 		OperationID: "stageLAN", Method: http.MethodPut, Path: "/network/lan",
 		Summary: "Stage this router's own address on the local network (does not apply it)",
 		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+		// 400: the device refused the change or could not stage it. 401: no
+		// valid token. 404: no local network (ErrNoLAN). 409: a change waits for
+		// confirmation, or a guest network in the draft. 501: platform cannot
+		// change it. 502: the draft could not be read.
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound,
+			http.StatusConflict, http.StatusNotImplemented, http.StatusBadGateway},
 	}, s.stageLAN)
 	huma.Register(s.api, huma.Operation{
 		OperationID: "stageHandout", Method: http.MethodPut, Path: "/network/lan/handout",

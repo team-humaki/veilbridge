@@ -203,6 +203,15 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   length ("/24"), and a gateway no longer runs over the next column at laptop
   widths. On a phone the search in the header is an icon button. The router's
   name in the header stays on one line, with an ellipsis when it is too long.
+- **The API description lists the errors of the network reads** (#2,
+  contributed in #5). `GET /network/wan` and `GET /network/lan` answer 404 when
+  the router has no uplink or no local network, but the description only had a
+  generic error, so a client generated from `api/openapi.yaml` could not tell
+  "no uplink" from "no such address". It now lists 404, 501 and 502 for both,
+  501 and 502 for `GET /network/interfaces`, and 400, 404, 409, 501 and 502 for
+  `PUT /network/lan`; 401 (not signed in) for all four. The API framework adds
+  500 to each, and 422 to the `PUT`. A test makes each answer the panel's code
+  gives happen and checks that the description lists it.
 - **Diagnostics runs a traceroute too** (#1, contributed in #4). It promised
   ping and traceroute but ran only ping, so an unreachable host never showed
   where the packets stop. After four pings it now traces up to eight hops

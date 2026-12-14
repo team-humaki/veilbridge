@@ -50,6 +50,8 @@ type systemManager struct {
 	// traceroute can be asserted without a network or those binaries.
 	// Production uses exec.CommandContext CombinedOutput.
 	run func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// diagBudget bounds a whole Diagnostics call; zero means diagnosticsBudget.
+	diagBudget time.Duration
 	// wanIP caches "what is our public address", because the only way to
 	// learn it is to ask somebody outside this device. See cachedEgress.
 	wanMu   sync.Mutex
@@ -146,34 +148,52 @@ func (m *systemManager) ProbePath(target string, expected core.Target) (core.Pat
 	return probe, nil
 }
 
+// diagnosticsBudget bounds ping and traceroute together, below the time a
+// client waits for an HTTP answer.
+const diagnosticsBudget = 15 * time.Second
+
 func (m *systemManager) Diagnostics(target string) (string, error) {
+	target = strings.TrimSpace(target)
 	if !validHost(target) {
 		return "", fmt.Errorf("openwrt: invalid diagnostics target %q", target)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	budget := m.diagBudget
+	if budget == 0 {
+		budget = diagnosticsBudget
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
-	run := m.run
-	if run == nil {
-		run = runDiagnostics
+	runner := m.run
+	if runner == nil {
+		runner = runDiagnostics
+	}
+	// A command the time limit killed exits with "signal: killed", like any
+	// other non-zero exit; ctx is what tells the two apart.
+	run := func(name string, args ...string) ([]byte, error) {
+		out, err := runner(ctx, name, args...)
+		if err != nil && ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return out, err
 	}
 	// An unreachable host is when a traceroute matters most, so a command that
 	// ran and exited non-zero is a result, not a failure: its output goes back.
 	// Only a target nothing could run against is an error.
 	// ping: -c 4 four pings, -W 1 wait 1s after the last (busybox waits 10s by
 	// default, which ate most of the budget for an unreachable host).
-	pingOut, pingErr := run(ctx, "ping", "-c", "4", "-W", "1", target)
+	pingOut, pingErr := run("ping", "-c", "4", "-W", "1", target)
 	// Bound traceroute so a 30-hop default cannot outlive the HTTP request.
 	// -n numeric, -m 8 hops, -w 1s per probe, -q 1 probe per hop.
 	traceBin := "traceroute"
 	if strings.Contains(target, ":") {
 		traceBin = "traceroute6"
 	}
-	traceOut, traceErr := run(ctx, traceBin, "-n", "-m", "8", "-w", "1", "-q", "1", target)
+	traceOut, traceErr := run(traceBin, "-n", "-m", "8", "-w", "1", "-q", "1", target)
 
 	var b strings.Builder
 	writeDiagSection(&b, "ping", pingOut, pingErr)
-	writeDiagSection(&b, "traceroute", traceOut, traceErr)
-	if !diagRan(pingErr) && !diagRan(traceErr) {
+	writeDiagSection(&b, traceBin, traceOut, traceErr)
+	if !diagStarted(pingErr) && !diagStarted(traceErr) {
 		return b.String(), fmt.Errorf("openwrt: diagnostics %q: ping: %v; %s: %v", target, pingErr, traceBin, traceErr)
 	}
 	return b.String(), nil
@@ -184,6 +204,12 @@ func (m *systemManager) Diagnostics(target string) (string, error) {
 func diagRan(err error) bool {
 	var exit *exec.ExitError
 	return err == nil || errors.As(err, &exit)
+}
+
+// diagStarted reports whether a command got to run at all: it ran to its end,
+// or the time limit stopped it.
+func diagStarted(err error) bool {
+	return diagRan(err) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // writeDiagSection appends one command's output under a header, and says so
@@ -479,9 +505,10 @@ func (m *systemManager) egressViaInterface(ifname string) string {
 }
 
 // validHost rejects shell-dangerous input for the ping exec (host or IP only).
+// A leading '-' would be read as an option, and no host name starts with one.
+// Callers trim the target first, and pass on the trimmed value.
 func validHost(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" || len(s) > 255 {
+	if s == "" || len(s) > 255 || s[0] == '-' {
 		return false
 	}
 	for _, r := range s {

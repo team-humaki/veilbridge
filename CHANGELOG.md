@@ -209,7 +209,9 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   (`traceroute6` for an IPv6 address), within the same 15 seconds. A host that
   does not answer is a result, not an error: the answer carries both outputs,
   where before it was an error with no output at all. Ping waits one second
-  for late replies instead of ten, which left the traceroute no time.
+  for late replies instead of ten, which left the traceroute no time. When
+  the time runs out, the output says so. A target that starts with a dash is
+  refused, so it cannot be read as an option.
 
 ## [0.2.0] — 2026-12-14
 

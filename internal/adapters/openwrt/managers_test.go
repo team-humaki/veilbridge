@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/veilbridge-os/veilbridge/internal/config"
 	"github.com/veilbridge-os/veilbridge/internal/core"
@@ -236,7 +237,7 @@ func TestProbePathKernelTunnel(t *testing.T) {
 
 func TestValidHost(t *testing.T) {
 	ok := []string{"1.1.1.1", "example.com", "sub-domain.example.io", "2001:db8::1"}
-	bad := []string{"", "a b", "x;rm -rf", "$(whoami)", "a/b"}
+	bad := []string{"", "a b", "x;rm -rf", "$(whoami)", "a/b", "-n", "-s1000", " example.com"}
 	for _, s := range ok {
 		if !validHost(s) {
 			t.Errorf("validHost(%q) = false, want true", s)
@@ -349,13 +350,15 @@ func TestDiagnosticsUnreachableHostReturnsTraceroute(t *testing.T) {
 	}
 }
 
+// The time limit kills a running command, which then exits "signal: killed"
+// like any other non-zero exit. The section has to say it was cut short.
 func TestDiagnosticsMarksTimeLimit(t *testing.T) {
-	sys := &systemManager{}
-	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+	sys := &systemManager{diagBudget: 100 * time.Millisecond}
+	sys.run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		if name == "ping" {
 			return []byte("PING ok\n"), nil
 		}
-		return []byte(" 1  192.0.2.1  0.5 ms"), context.DeadlineExceeded
+		return runDiagnostics(ctx, "sh", "-c", "echo ' 1  192.0.2.1  0.5 ms'; exec sleep 5")
 	}
 	out, err := sys.Diagnostics("example.com")
 	if err != nil {
@@ -363,6 +366,43 @@ func TestDiagnosticsMarksTimeLimit(t *testing.T) {
 	}
 	if !strings.Contains(out, " 1  192.0.2.1  0.5 ms\n(stopped: time limit reached)\n") {
 		t.Errorf("want the partial traceroute and a time-limit note:\n%s", out)
+	}
+}
+
+// Both commands share one budget, below what a client waits for an answer.
+func TestDiagnosticsRunsWithinItsBudget(t *testing.T) {
+	sys := &systemManager{}
+	var left []time.Duration
+	sys.run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		dl, ok := ctx.Deadline()
+		if !ok {
+			t.Fatalf("%s runs without a deadline", name)
+		}
+		left = append(left, time.Until(dl))
+		return nil, nil
+	}
+	if _, err := sys.Diagnostics("example.com"); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range left {
+		if d > 15*time.Second || d < 14*time.Second {
+			t.Errorf("time left = %s, want the 15 s budget", d)
+		}
+	}
+}
+
+func TestDiagnosticsTrimsTheTarget(t *testing.T) {
+	sys := &systemManager{}
+	var got []string
+	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		got = append(got, args[len(args)-1])
+		return nil, nil
+	}
+	if _, err := sys.Diagnostics(" example.com "); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "example.com,example.com" {
+		t.Errorf("targets passed = %q, want the trimmed name", got)
 	}
 }
 

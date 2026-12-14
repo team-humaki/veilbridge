@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"runtime"
 	"strconv"
 	"strings"
@@ -46,10 +47,9 @@ type systemManager struct {
 	procCPU    func() float64
 	procUptime func() int64
 	procMem    func() (used, total int64)
-	// run is the exec hook Diagnostics uses. Tests replace it so ping and
-	// traceroute can be asserted without a network or those binaries.
-	// Production uses exec.CommandContext CombinedOutput.
-	run func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// run is the seam Diagnostics runs ping and traceroute through. Tests
+	// replace it; production uses runCommand and its allow-list.
+	run commandRunner
 	// diagBudget bounds a whole Diagnostics call; zero means diagnosticsBudget.
 	diagBudget time.Duration
 	// wanIP caches "what is our public address", because the only way to
@@ -148,6 +148,14 @@ func (m *systemManager) ProbePath(target string, expected core.Target) (core.Pat
 	return probe, nil
 }
 
+// The diagnostics programs, by full path like every program this package
+// runs: busybox applets on both supported OpenWrt branches.
+const (
+	pingProgram        = "/bin/ping"
+	tracerouteProgram  = "/bin/traceroute"
+	traceroute6Program = "/bin/traceroute6"
+)
+
 // diagnosticsBudget bounds ping and traceroute together, below the time a
 // client waits for an HTTP answer.
 const diagnosticsBudget = 15 * time.Second
@@ -165,7 +173,7 @@ func (m *systemManager) Diagnostics(target string) (string, error) {
 	defer cancel()
 	runner := m.run
 	if runner == nil {
-		runner = runDiagnostics
+		runner = runCommand
 	}
 	// A command the time limit killed exits with "signal: killed", like any
 	// other non-zero exit; ctx is what tells the two apart.
@@ -184,18 +192,18 @@ func (m *systemManager) Diagnostics(target string) (string, error) {
 	// Only a target nothing could run against is an error.
 	// ping: -c 4 four pings, -W 1 wait 1s after the last (busybox waits 10s by
 	// default, which ate most of the budget for an unreachable host).
-	pingOut, pingErr := run("ping", "-c", "4", "-W", "1", target)
+	pingOut, pingErr := run(pingProgram, "-c", "4", "-W", "1", target)
 	// Bound traceroute so a 30-hop default cannot outlive the HTTP request.
 	// -n numeric, -m 8 hops, -w 1s per probe, -q 1 probe per hop.
-	traceBin := "traceroute"
+	traceBin := tracerouteProgram
 	if ip := net.ParseIP(target); ip != nil && ip.To4() == nil {
-		traceBin = "traceroute6"
+		traceBin = traceroute6Program
 	}
 	traceOut, traceErr := run(traceBin, "-n", "-m", "8", "-w", "1", "-q", "1", target)
 
 	var b strings.Builder
-	writeDiagSection(&b, "ping", pingOut, pingErr)
-	writeDiagSection(&b, traceBin, traceOut, traceErr)
+	writeDiagSection(&b, path.Base(pingProgram), pingOut, pingErr)
+	writeDiagSection(&b, path.Base(traceBin), traceOut, traceErr)
 	if !diagStarted(pingErr) && !diagStarted(traceErr) {
 		return b.String(), fmt.Errorf("openwrt: diagnostics %q: ping: %v; %s: %v", target, pingErr, traceBin, traceErr)
 	}
@@ -235,10 +243,6 @@ func writeDiagSection(b *strings.Builder, name string, out []byte, err error) {
 	default:
 		b.WriteString("(could not run: " + err.Error() + ")\n")
 	}
-}
-
-func runDiagnostics(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
 
 // tunnelEngineKind names the engine in use by what it can do, not by what it

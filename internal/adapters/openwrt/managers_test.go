@@ -264,19 +264,19 @@ func TestDiagnosticsRunsPingAndTraceroute(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("calls = %d, want ping then traceroute: %v", len(calls), calls)
 	}
-	wantPing := []string{"ping", "-c", "4", "-W", "1", "example.com"}
+	wantPing := []string{pingProgram, "-c", "4", "-W", "1", "example.com"}
 	if strings.Join(calls[0], " ") != strings.Join(wantPing, " ") {
 		t.Errorf("ping call = %v, want %v", calls[0], wantPing)
 	}
 	tr := calls[1]
-	wantTrace := []string{"traceroute", "-n", "-m", "8", "-w", "1", "-q", "1", "example.com"}
+	wantTrace := []string{tracerouteProgram, "-n", "-m", "8", "-w", "1", "-q", "1", "example.com"}
 	if strings.Join(tr, " ") != strings.Join(wantTrace, " ") {
 		t.Errorf("traceroute call = %v, want %v", tr, wantTrace)
 	}
 	if !strings.Contains(out, "=== ping ===") || !strings.Contains(out, "=== traceroute ===") {
 		t.Errorf("output missing sections:\n%s", out)
 	}
-	if !strings.Contains(out, "ping ok") || !strings.Contains(out, "traceroute ok") {
+	if !strings.Contains(out, pingProgram+" ok") || !strings.Contains(out, tracerouteProgram+" ok") {
 		t.Errorf("output missing command bodies:\n%s", out)
 	}
 }
@@ -291,7 +291,7 @@ func TestDiagnosticsIPv6UsesTraceroute6(t *testing.T) {
 	if _, err := sys.Diagnostics("2001:db8::1"); err != nil {
 		t.Fatalf("Diagnostics: %v", err)
 	}
-	if len(bins) != 2 || bins[0] != "ping" || bins[1] != "traceroute6" {
+	if len(bins) != 2 || bins[0] != pingProgram || bins[1] != traceroute6Program {
 		t.Errorf("bins = %v, want ping then traceroute6", bins)
 	}
 }
@@ -310,7 +310,7 @@ func TestDiagnosticsRejectsInvalidHostWithoutExec(t *testing.T) {
 func TestDiagnosticsKeepsPingWhenTracerouteCannotRun(t *testing.T) {
 	sys := &systemManager{}
 	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
-		if name == "ping" {
+		if name == pingProgram {
 			return []byte("PING ok\n"), nil
 		}
 		return nil, exec.ErrNotFound
@@ -333,7 +333,7 @@ func TestDiagnosticsUnreachableHostReturnsTraceroute(t *testing.T) {
 	}
 	sys := &systemManager{}
 	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
-		if name == "ping" {
+		if name == pingProgram {
 			return []byte("4 packets transmitted, 0 packets received, 100% packet loss\n"), exitErr
 		}
 		return []byte(" 1  192.0.2.1  0.5 ms\n 2  *\n"), nil
@@ -350,15 +350,54 @@ func TestDiagnosticsUnreachableHostReturnsTraceroute(t *testing.T) {
 	}
 }
 
+// killable runs a shell line the way runCommand runs a program, so the time
+// limit kills it for real: a killed process exits "signal: killed".
+func killable(ctx context.Context, line string) ([]byte, error) {
+	return exec.CommandContext(ctx, "sh", "-c", line).CombinedOutput()
+}
+
+// Every program Diagnostics runs is one the adapter's allow-list names, so
+// in production runCommand does not refuse it.
+func TestDiagnosticsRunsOnlyAllowedPrograms(t *testing.T) {
+	for _, target := range []string{"example.com", "192.0.2.1", "2001:db8::1"} {
+		sys := &systemManager{}
+		sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+			if !allowedCommands[name] {
+				t.Errorf("%s: runs %q, which is not in allowedCommands", target, name)
+			}
+			return nil, nil
+		}
+		if _, err := sys.Diagnostics(target); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestDiagnosticsIPv4UsesTraceroute(t *testing.T) {
+	sys := &systemManager{}
+	var bins []string
+	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		bins = append(bins, name)
+		return nil, nil
+	}
+	if _, err := sys.Diagnostics("192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(bins) != 2 || bins[1] != tracerouteProgram {
+		t.Errorf("bins = %v, want traceroute for an IPv4 address", bins)
+	}
+}
+
 // The time limit kills a running command, which then exits "signal: killed"
 // like any other non-zero exit. The section has to say it was cut short.
 func TestDiagnosticsMarksTimeLimit(t *testing.T) {
 	sys := &systemManager{diagBudget: 100 * time.Millisecond}
 	sys.run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		if name == "ping" {
+		if name == pingProgram {
 			return []byte("PING ok\n"), nil
 		}
-		return runDiagnostics(ctx, "sh", "-c", "echo ' 1  192.0.2.1  0.5 ms'; exec sleep 5")
+		// No newline at the end: killed in the middle of a line.
+		return killable(ctx, "printf ' 1  192.0.2.1  0.5 ms'; exec sleep 5")
 	}
 	out, err := sys.Diagnostics("example.com")
 	if err != nil {
@@ -404,8 +443,8 @@ func TestDiagnosticsShareOneBudget(t *testing.T) {
 	sys := &systemManager{diagBudget: 100 * time.Millisecond}
 	var traced bool
 	sys.run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		if name == "ping" {
-			return runDiagnostics(ctx, "sh", "-c", "echo 'PING example.com'; exec sleep 5")
+		if name == pingProgram {
+			return killable(ctx, "echo 'PING example.com'; exec sleep 5")
 		}
 		traced = true
 		return nil, nil

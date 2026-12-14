@@ -74,6 +74,10 @@ var allowedCommands = map[string]bool{
 	// The connection's own routing table and rules (#47, D-107); main is
 	// netifd's and is not written.
 	ipProgram: true,
+	// Diagnostics (#1): four pings, then a traceroute bounded in hops and time.
+	pingProgram:        true,
+	tracerouteProgram:  true,
+	traceroute6Program: true,
 }
 
 func runCommand(ctx context.Context, name string, args ...string) ([]byte, error) {

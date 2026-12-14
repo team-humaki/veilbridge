@@ -209,8 +209,9 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   generic error, so a client generated from `api/openapi.yaml` could not tell
   "no uplink" from "no such address". It now lists 404, 501 and 502 for both,
   501 and 502 for `GET /network/interfaces`, and 400, 404, 409, 501 and 502 for
-  `PUT /network/lan`; 401 (not signed in) for all four. A test makes each of
-  these answers happen and checks that the description lists it.
+  `PUT /network/lan`; 401 (not signed in) for all four. The API framework adds
+  500 to each, and 422 to the `PUT`. A test makes each answer the panel's code
+  gives happen and checks that the description lists it.
 
 ## [0.2.0] — 2026-12-14
 

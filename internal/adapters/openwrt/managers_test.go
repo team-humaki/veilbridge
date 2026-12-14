@@ -237,7 +237,7 @@ func TestProbePathKernelTunnel(t *testing.T) {
 
 func TestValidHost(t *testing.T) {
 	ok := []string{"1.1.1.1", "example.com", "sub-domain.example.io", "2001:db8::1"}
-	bad := []string{"", "a b", "x;rm -rf", "$(whoami)", "a/b", "-n", "-s1000", " example.com"}
+	bad := []string{"", "a b", "x;rm -rf", "$(whoami)", "a/b", "-n", "-s1000", " example.com", "example.com:443", "::ffff:zz"}
 	for _, s := range ok {
 		if !validHost(s) {
 			t.Errorf("validHost(%q) = false, want true", s)
@@ -369,25 +369,58 @@ func TestDiagnosticsMarksTimeLimit(t *testing.T) {
 	}
 }
 
-// Both commands share one budget, below what a client waits for an answer.
+// Both commands share one budget - one deadline, not one each - below what a
+// client waits for an answer.
 func TestDiagnosticsRunsWithinItsBudget(t *testing.T) {
 	sys := &systemManager{}
-	var left []time.Duration
+	var deadlines []time.Time
 	sys.run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		dl, ok := ctx.Deadline()
 		if !ok {
 			t.Fatalf("%s runs without a deadline", name)
 		}
-		left = append(left, time.Until(dl))
+		deadlines = append(deadlines, dl)
+		time.Sleep(10 * time.Millisecond)
 		return nil, nil
 	}
 	if _, err := sys.Diagnostics("example.com"); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range left {
-		if d > 15*time.Second || d < 14*time.Second {
-			t.Errorf("time left = %s, want the 15 s budget", d)
+	if len(deadlines) != 2 {
+		t.Fatalf("calls = %d, want 2", len(deadlines))
+	}
+	if !deadlines[0].Equal(deadlines[1]) {
+		t.Errorf("deadlines %v and %v differ: each command got its own budget", deadlines[0], deadlines[1])
+	}
+	if left := time.Until(deadlines[0]); left > 15*time.Second || left < 14*time.Second {
+		t.Errorf("time left = %s, want the 15 s budget", left)
+	}
+}
+
+// ping and traceroute share one budget: when ping spends it all, traceroute
+// gets none, the answer still carries ping's output, and says why the
+// traceroute is missing.
+func TestDiagnosticsShareOneBudget(t *testing.T) {
+	sys := &systemManager{diagBudget: 100 * time.Millisecond}
+	var traced bool
+	sys.run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "ping" {
+			return runDiagnostics(ctx, "sh", "-c", "echo 'PING example.com'; exec sleep 5")
 		}
+		traced = true
+		return nil, nil
+	}
+	out, err := sys.Diagnostics("example.com")
+	if err != nil {
+		t.Fatalf("Diagnostics: %v (ping ran, so the output must come back)", err)
+	}
+	if traced {
+		t.Error("traceroute ran after ping had spent the whole budget")
+	}
+	want := "=== ping ===\nPING example.com\n(stopped: time limit reached)\n" +
+		"=== traceroute ===\n(not run: time limit reached)\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
 	}
 }
 

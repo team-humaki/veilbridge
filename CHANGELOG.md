@@ -206,12 +206,13 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
 - **Diagnostics runs a traceroute too** (#1, contributed in #4). It promised
   ping and traceroute but ran only ping, so an unreachable host never showed
   where the packets stop. After four pings it now traces up to eight hops
-  (`traceroute6` for an IPv6 address), within the same 15 seconds. A host that
-  does not answer is a result, not an error: the answer carries both outputs,
-  where before it was an error with no output at all. Ping waits one second
-  for late replies instead of ten, which left the traceroute no time. When
-  the time runs out, the output says so. A target that starts with a dash is
-  refused, so it cannot be read as an option.
+  (`traceroute6` for an IPv6 address), and both share the same 15 seconds. A
+  host that does not answer is a result, not an error: the answer carries both
+  outputs, where before it was an error with no output at all. When nothing
+  answers, ping gives up one second after its last packet instead of ten,
+  which left the traceroute no time. When the time runs out, the output says
+  which command it stopped. A target that starts with a dash, or a name with
+  a port, is refused here and in the route check.
 
 ## [0.2.0] — 2026-12-14
 

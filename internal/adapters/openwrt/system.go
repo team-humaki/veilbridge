@@ -170,6 +170,9 @@ func (m *systemManager) Diagnostics(target string) (string, error) {
 	// A command the time limit killed exits with "signal: killed", like any
 	// other non-zero exit; ctx is what tells the two apart.
 	run := func(name string, args ...string) ([]byte, error) {
+		if ctx.Err() != nil {
+			return nil, errDiagNoTime
+		}
 		out, err := runner(ctx, name, args...)
 		if err != nil && ctx.Err() != nil {
 			err = ctx.Err()
@@ -185,7 +188,7 @@ func (m *systemManager) Diagnostics(target string) (string, error) {
 	// Bound traceroute so a 30-hop default cannot outlive the HTTP request.
 	// -n numeric, -m 8 hops, -w 1s per probe, -q 1 probe per hop.
 	traceBin := "traceroute"
-	if strings.Contains(target, ":") {
+	if ip := net.ParseIP(target); ip != nil && ip.To4() == nil {
 		traceBin = "traceroute6"
 	}
 	traceOut, traceErr := run(traceBin, "-n", "-m", "8", "-w", "1", "-q", "1", target)
@@ -206,6 +209,9 @@ func diagRan(err error) bool {
 	return err == nil || errors.As(err, &exit)
 }
 
+// errDiagNoTime: the budget was spent before a command could start.
+var errDiagNoTime = errors.New("no time left")
+
 // diagStarted reports whether a command got to run at all: it ran to its end,
 // or the time limit stopped it.
 func diagStarted(err error) bool {
@@ -224,6 +230,8 @@ func writeDiagSection(b *strings.Builder, name string, out []byte, err error) {
 	case diagRan(err):
 	case errors.Is(err, context.DeadlineExceeded):
 		b.WriteString("(stopped: time limit reached)\n")
+	case errors.Is(err, errDiagNoTime):
+		b.WriteString("(not run: time limit reached)\n")
 	default:
 		b.WriteString("(could not run: " + err.Error() + ")\n")
 	}
@@ -505,10 +513,14 @@ func (m *systemManager) egressViaInterface(ifname string) string {
 }
 
 // validHost rejects shell-dangerous input for the ping exec (host or IP only).
-// A leading '-' would be read as an option, and no host name starts with one.
+// A leading '-' would be read as an option, and no host name starts with one;
+// a ':' belongs only in an IPv6 address, not a "name:port".
 // Callers trim the target first, and pass on the trimmed value.
 func validHost(s string) bool {
 	if s == "" || len(s) > 255 || s[0] == '-' {
+		return false
+	}
+	if strings.Contains(s, ":") && net.ParseIP(s) == nil {
 		return false
 	}
 	for _, r := range s {

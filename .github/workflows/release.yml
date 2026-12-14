@@ -1,7 +1,8 @@
 name: Release
 
 # Cuts a GitHub Release from a tag: static linux binaries with the web UI
-# embedded (-tags ui), plus SHA-256 checksums.
+# embedded (-tags ui), OpenWrt packages, the license texts of everything
+# compiled in, plus SHA-256 checksums.
 #
 # Runs on GitHub-hosted runners only. The tag is the single source of truth
 # for the version string baked into the binary.
@@ -38,7 +39,7 @@ jobs:
       # actions/setup-go v7.0.0
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.26.4'
+          go-version: '1.27.5'
           check-latest: true
           cache: false
 
@@ -47,11 +48,39 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Resolve version
+      - name: Resolve version and release channel
         id: version
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: echo "version=$TAG" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          # The tag becomes the package version on two package managers, and
+          # they disagree about pre-release syntax: nfpm maps v0.2.0-alpha.1 to
+          # 0.2.0_alpha.1 for apk, which apk-tools 3 rejects as an invalid
+          # version (measured on OpenWrt 25.12.5). v0.2.0-alpha1 maps to
+          # 0.2.0_alpha1 (apk) and 0.2.0~alpha1 (opkg), and both order it after
+          # 0.1.x and before 0.2.0. See RELEASING.md.
+          if ! printf '%s' "$TAG" | grep -Eq \
+            '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)[1-9][0-9]*)?$'; then
+            echo "::error::tag '$TAG' is not vX.Y.Z or vX.Y.Z-(alpha|beta|rc)N"
+            exit 1
+          fi
+          case "$TAG" in
+            *-*) prerelease=true latest=false ;;
+            *) prerelease=false latest=true ;;
+          esac
+          notes="docs/release-notes/$TAG.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::missing $notes - every release ships written notes"
+            exit 1
+          fi
+          {
+            echo "version=$TAG"
+            echo "prerelease=$prerelease"
+            echo "latest=$latest"
+            echo "notes=$notes"
+          } >> "$GITHUB_OUTPUT"
+          echo "$TAG: prerelease=$prerelease, notes=$notes"
 
       - name: Build frontend (populates the embedded dist)
         run: |
@@ -106,6 +135,20 @@ jobs:
           grep -qi '<div id="app"' /tmp/index.html
           echo "embedded UI served ($(wc -c < /tmp/index.html) bytes)"
 
+      - name: Third-party notices (license texts of what is compiled in)
+        run: |
+          set -euo pipefail
+          # The same panel build again, with source maps kept apart from the
+          # bundle: they name the npm packages that really reached it. The
+          # tool refuses maps that do not describe the embedded scripts byte
+          # for byte, a module the binaries contain and the list does not, a
+          # license nobody reviewed, and a component without a license text.
+          (cd web && npm run build:maps)
+          go run ./cmd/notices -out dist/THIRD_PARTY_NOTICES \
+            -binary dist/veilbridged-linux-amd64 \
+            -binary dist/veilbridged-linux-arm64
+          cp LICENSE dist/LICENSE
+
       - name: Build OpenWrt packages (.ipk for opkg, .apk for apk-tools 3)
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -139,7 +182,13 @@ jobs:
           cd "$(mktemp -d)"
           tar xzf "$GITHUB_WORKSPACE/dist/veilbridge_arm64.ipk"
           tar xzf control.tar.gz
-          tar tzf data.tar.gz
+          # Lists and files are checked from a file, not through a pipe:
+          # grep -q leaves at the first match, and a tar that still has
+          # something to write then dies on the closed pipe and fails the
+          # step (pipefail) - which is what happens as soon as the wanted
+          # entry is not the last one in the archive.
+          tar tzf data.tar.gz > files.txt
+          cat files.txt
           # Architecture must stay "all": OpenWrt arch names are per-subtarget,
           # so anything else is refused by opkg on real routers.
           grep -qx 'Architecture: all' control
@@ -151,9 +200,35 @@ jobs:
           test -f preinst
           grep -q "PKG_ARCH='arm64'" preinst
           grep -q 'was-running' preinst
-          tar tzf data.tar.gz | grep -qx './usr/bin/veilbridged'
-          tar tzf data.tar.gz | grep -qx './etc/init.d/veilbridge'
+          grep -qx './usr/bin/veilbridged' files.txt
+          grep -qx './etc/init.d/veilbridge' files.txt
+          # Without the keep.d entry a firmware upgrade that keeps settings
+          # drops the panel's password, VPN keys and restore points (#62).
+          tar xzOf data.tar.gz ./lib/upgrade/keep.d/veilbridge > keep.txt
+          grep -qx '/etc/veilbridge/' keep.txt
           echo 'ipk layout ok'
+
+          # The license texts must be inside every package, and must be the
+          # ones this build produced (#63): the notices are checked again as
+          # they come out of the package, against the tree and both binaries.
+          for pkg in "$GITHUB_WORKSPACE"/dist/veilbridge_*.ipk \
+            "$GITHUB_WORKSPACE"/dist/veilbridge_*.apk; do
+            cd "$(mktemp -d)"
+            case "$pkg" in
+              *.ipk)
+                tar xzf "$pkg"
+                tar xzf data.tar.gz ./usr/share/doc/veilbridge
+                ;;
+              *) tar xzf "$pkg" usr/share/doc/veilbridge ;;
+            esac
+            doc="$PWD/usr/share/doc/veilbridge"
+            cmp "$doc/LICENSE" "$GITHUB_WORKSPACE/LICENSE"
+            (cd "$GITHUB_WORKSPACE" && go run ./cmd/notices \
+              -check "$doc/THIRD_PARTY_NOTICES" \
+              -binary dist/veilbridged-linux-amd64 \
+              -binary dist/veilbridged-linux-arm64)
+            echo "licenses ok in ${pkg##*/}"
+          done
 
           # apk runs .pre-upgrade/.post-upgrade instead of .pre-install and
           # .post-install once the package is installed. Without those entries
@@ -168,13 +243,14 @@ jobs:
           grep -q "PKG_ARCH='arm64'" .pre-upgrade
           grep -q 'rescue-bin' .pre-upgrade
           grep -q 'rescue-bin' .post-upgrade
+          grep -qx '/etc/veilbridge/' lib/upgrade/keep.d/veilbridge
           echo 'apk layout ok'
 
       - name: Checksums
         run: |
           cd dist
           sha256sum veilbridged-linux-* veilbridge_*.ipk veilbridge_*.apk \
-            > SHA256SUMS
+            LICENSE THIRD_PARTY_NOTICES > SHA256SUMS
           cat SHA256SUMS
 
       - name: Publish GitHub Release
@@ -184,6 +260,12 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.version }}
           name: ${{ steps.version.outputs.version }}
+          body_path: ${{ steps.version.outputs.notes }}
+          # A pre-release must never become "latest": install.sh and the README
+          # download from releases/latest, so that would ship an alpha to
+          # everyone who runs the one-line installer.
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          make_latest: ${{ steps.version.outputs.latest }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
@@ -193,4 +275,6 @@ jobs:
             dist/veilbridge_arm64.ipk
             dist/veilbridge_amd64.apk
             dist/veilbridge_arm64.apk
+            dist/LICENSE
+            dist/THIRD_PARTY_NOTICES
             dist/SHA256SUMS

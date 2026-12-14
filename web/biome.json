@@ -1,7 +1,14 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.1/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "files": {
-    "includes": ["src/**/*.ts", "src/**/*.vue", "*.ts", "!src/api/schema.ts"]
+    "includes": [
+      "src/**/*.ts",
+      "src/**/*.vue",
+      "*.ts",
+      "!src/api/schema.ts",
+      "!src/auto-imports.d.ts",
+      "!src/components.d.ts"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -19,7 +26,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "complexity": {
         "useLiteralKeys": "off"
       },

@@ -135,6 +135,121 @@ type WANOutput struct {
 	Body core.WANStatus
 }
 
+// LANOutput is the local network, its address handout and its clients in one
+// answer — see core.LANStatus for why they are not three endpoints.
+type LANOutput struct {
+	Body core.LANStatus
+}
+
+// FirewallOutput is the whole firewall in one answer (M3.3, #35).
+type FirewallOutput struct {
+	Body core.FirewallStatus
+}
+
+// StageLANInput is this router's own address on the local network. As with
+// the uplink, staging is a separate call from applying.
+type StageLANInput struct {
+	Body core.LANConfig
+}
+
+// StageHandoutInput is the address handout, expressed in addresses rather
+// than in the offsets the device stores (D-44).
+type StageHandoutInput struct {
+	Body core.HandoutConfig
+}
+
+// StageReservationInput pins one address to one device.
+type StageReservationInput struct {
+	Body core.ReservationConfig
+}
+
+// RemoveReservationInput names the entry to drop as the device reported it.
+// Addressing it by hardware address instead would race with a draft that
+// already changed that address.
+type RemoveReservationInput struct {
+	ID string `path:"id" doc:"Reservation entry as reported by GET /network/lan"`
+}
+
+// StagePortForwardInput adds (no id) or edits (an id from GET /firewall) one
+// port forward.
+type StagePortForwardInput struct {
+	Body core.PortForwardConfig
+}
+
+// RemovePortForwardInput names the forward to drop as the device reported it.
+type RemovePortForwardInput struct {
+	ID string `path:"id" doc:"Port forward entry as reported by GET /firewall"`
+}
+
+// StageFirewallRuleInput adds (no id) or edits (an id from GET /firewall) one
+// of the owner's traffic rules.
+type StageFirewallRuleInput struct {
+	Body core.FirewallRuleConfig
+}
+
+// MoveFirewallRuleInput places one of the owner's rules elsewhere in the list.
+type MoveFirewallRuleInput struct {
+	ID   string `path:"id" doc:"Rule to move, as reported by GET /firewall"`
+	Body struct {
+		Before string `json:"before,omitempty" doc:"Rule (id from GET /firewall) to place it in front of; empty moves it to the end. The first matching rule wins."`
+	}
+}
+
+// RemoveFirewallRuleInput names the rule to drop as the device reported it.
+type RemoveFirewallRuleInput struct {
+	ID string `path:"id" doc:"Rule as reported by GET /firewall"`
+}
+
+// StaticRoutesOutput is the routes screen in one answer (#37).
+type StaticRoutesOutput struct {
+	Body core.RoutesStatus
+}
+
+// StageStaticRouteInput adds (no id) or edits (an id from GET
+// /network/routes) one IPv4 static route.
+type StageStaticRouteInput struct {
+	Body core.StaticRouteConfig
+}
+
+// RemoveStaticRouteInput names the route to drop as the device reported it.
+type RemoveStaticRouteInput struct {
+	ID string `path:"id" doc:"Route as reported by GET /network/routes"`
+}
+
+// StageWANInput is a requested uplink configuration. Staging is deliberately
+// a separate call from applying: the operator sees the diff first, and the
+// change only reaches the device through the watchdogged transaction.
+type StageWANInput struct {
+	Body core.WANConfig
+}
+
+type ChangesOutput struct {
+	Body struct {
+		Changes []core.ConfigChange `json:"changes"`
+		// Dangerous is true when any staged edit can cut the panel's own
+		// access, which is what makes the confirmation window mandatory.
+		Dangerous bool `json:"dangerous"`
+	}
+}
+
+// RulesStatusOutput is the rules screen in one answer: every rule with its
+// state on the device, and the connection rules through it use (#47).
+type RulesStatusOutput struct {
+	Body core.RulesStatus
+}
+
+// RouteProbeInput asks where a device's traffic to an address goes (D-83).
+type RouteProbeInput struct {
+	Body struct {
+		Target string `json:"target" maxLength:"255" doc:"Address or name, usually one from a rule"`
+		Port   int    `json:"port,omitempty" minimum:"0" maximum:"65535" doc:"TCP port to try; 0 or absent means 443"`
+	}
+}
+
+type RouteProbeOutput struct {
+	Body core.RouteProbe
+}
+
 type ProbeInput struct {
 	Body struct {
 		Target      string      `json:"target" doc:"Domain or IP to test"`

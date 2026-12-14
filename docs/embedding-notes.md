@@ -1,7 +1,12 @@
 # Embedding the VPN engines in-process
 
-VeilBridge runs its VPN engines **inside the agent binary** — no sidecar process,
-no `exec`. This was verified empirically (a combined binary was built and run).
+> **Historical Phase 3/4 research**, not the current delivery architecture or
+> a claim that Xray ships today. The current OpenWrt product uses the AmneziaWG
+> kernel-TUN engine by default, with an in-process userspace fallback. Xray is
+> not in the shipped daemon; it is planned as a separate supervised market app
+> on the public SDK (v0.5). The combined build below was an early experiment.
+> The userspace smoke test proves that engine's own traffic, not LAN-client
+> routing (the latter is still tracked in [#47](https://github.com/veilbridge-os/veilbridge/issues/47)).
 
 ## AmneziaWG (amneziawg-go, MIT)
 
@@ -11,7 +16,8 @@ no `exec`. This was verified empirically (a combined binary was built and run).
   `s1`–`s4`, `h1`–`h4`. They parse and apply in-process.
 - **Userspace path (no root TUN):** `netstack.CreateNetTUN(...)` returns a `*Net`
   with `DialContext` / `Dial` / `ListenTCP` / `DialUDP`. The whole tunnel lives in
-  the process. This is the path VeilBridge uses.
+  the process. This is the fallback/smoke-test path, not the default engine on
+  OpenWrt devices with kernel TUN.
 
 ## Xray-core (VLESS + REALITY, MPL-2.0)
 
@@ -43,18 +49,28 @@ This was empirically pinned down while building Phase 3. The real problem is a
 **Fix (verified to compile):** force the newer gVisor pin AND vendor amneziawg's
 `tun/netstack` as [`internal/awgnetstack/`](../internal/awgnetstack/) with one line
 changed — `pkt.IsNil()` → `pkt == nil`. The vendored file keeps the upstream MIT
-header and documents the single diff. amnezia's `conn`/`device` packages build
+header and documents its patches. amnezia's `conn`/`device` packages build
 clean against the newer gVisor; only `tun/netstack` needed the patch.
 
+**Update, 2026-12:** the gVisor pin moved to the `go` branch of 2026-12, where
+`tcpip.Address` is a `netip.Addr` and `AddressWithPrefix` a `netip.Prefix`. A
+second patched line in the vendored file adapts to it: the local address is added as
+`netip.PrefixFrom(ip, ip.BitLen())`. A test in `internal/awgnetstack` checks
+the addresses the stack ends up with and a connection through it; the
+userspace engine has not carried a live tunnel on this pin yet.
+
 Re-derive the patch on any amneziawg-go bump: diff `internal/awgnetstack/tun.go`
-against the upstream `tun/netstack/tun.go`; only that one line should differ.
+against the upstream `tun/netstack/tun.go`; only those two lines should differ
+(besides the package clause and the package comment above it).
 
 ## Build facts
 
-- **Go toolchain:** ≥ 1.26 required (Xray declares `go 1.26`).
+- **Go toolchain:** 1.27.5, named in `go.mod` (Xray itself declares `go 1.26`).
 - **`CGO_ENABLED=0`** → fully static binary, good for OpenWrt/musl cross-builds.
 - **Binary size (stripped `-s -w`):** Xray dominates (~27MB); AmneziaWG adds ~2MB;
-  combined ≈ **29MB**. Fine on router flash.
+  combined ≈ **29MB** in that experiment, not today's package size. Whether it
+  fits writable flash must be measured on the target, not inferred from nominal
+  flash capacity.
 - **Pin exact versions** in go.mod; gate dependency bumps behind a CI build, because
   the gVisor pin is the fragile joint between the two engines.
 

@@ -45,7 +45,8 @@ In scope — the code in this repository:
 
 - authentication and session handling of the API and web UI;
 - privilege handling in the daemon (it runs as root to manage tunnels and firewall rules);
-- adapter code that shells out to `uci`, `nft`, `ip`, `systemctl`;
+- code that runs router programs as root (`uci`, `ubus`, `nft`, `ip`, `fw4`,
+  `reload_config`, `tar`, `ping`), always without a shell;
 - anything that could expose the admin password hash, private keys or VPN configs;
 - release artifacts and the workflows that build them.
 

@@ -13,6 +13,12 @@ var ErrNotImplemented = errors.New("veilbridge: not implemented in this version"
 // sentinel and not a zero value.
 var ErrNoWAN = errors.New("veilbridge: no interface carries a default route")
 
+// ErrNoLAN means the device has no local network to manage \u2014 a box with one
+// network card, which is a shape of hardware and not a fault (D-20). Same
+// reasoning as ErrNoWAN: the caller has to tell "nothing here" apart from
+// "could not read".
+var ErrNoLAN = errors.New("veilbridge: this device has no local network")
+
 // VPNManager owns VPN nodes and the active tunnel. The adapter implements it on
 // top of a tunnel engine — kernel-TUN by default, userspace netstack on devices
 // without kmod-tun. See DESIGN §4.
@@ -38,6 +44,11 @@ type RoutingManager interface {
 	SetRules(rules []RouteRule) error
 	// Apply renders the current rule set to the OS. Idempotent.
 	Apply() error
+	// Status gives every rule its state on the device (#47).
+	Status() (RulesStatus, error)
+	// Probe answers where traffic of a device on the network to target
+	// goes, and whether it answers on port (443 when 0). See D-83.
+	Probe(target string, port int) (RouteProbe, error)
 }
 
 // SystemManager exposes the dashboard snapshot, path probing, and diagnostics.
@@ -62,10 +73,31 @@ type NetworkManager interface {
 	WANInfo() (WANStatus, error)
 }
 
-// DeviceManager is a roadmap stub (clients/Wi-Fi/PBR binding — M4). Its v0.1
-// implementations return ErrNotImplemented. See DESIGN §4, D-1.
+// LANReader reads the local network: the interface, its address handout and
+// the clients holding an address (M3.2). It is a separate interface from
+// NetworkManager because not every adapter can answer it \u2014 the caller asks
+// for it by type assertion and degrades when it is absent, the same way the
+// apply journal is offered.
+type LANReader interface {
+	// LANInfo returns ErrNoLAN when the device has no local network.
+	LANInfo() (LANStatus, error)
+}
+
+// DeviceManager answers "who is on my network" (M4, #51): the devices the
+// router sees on its local network, from every place it keeps them. It reports
+// what the router observes and nothing the panel remembers — names and "I know
+// this one" are the panel's own and are merged in by MergeDevices. It returns
+// ErrNoLAN on a box without a local network (D-20).
 type DeviceManager interface {
-	ListDevices() ([]Device, error)
+	ListDevices() (DeviceList, error)
+}
+
+// DeviceObserver is a DeviceManager that can take a look without being asked
+// for a list. The daemon calls it on a timer, so "was here 40 minutes ago"
+// is known even when nobody had the panel open 40 minutes ago — the same
+// reason the vitals are sampled without a watcher (D-13).
+type DeviceObserver interface {
+	ObserveDevices()
 }
 
 // Adapter is the per-platform bundle of managers. cmd/veilbridged detects the

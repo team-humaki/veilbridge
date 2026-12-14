@@ -31,9 +31,10 @@ jobs:
       # actions/setup-go v7.0.0
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.26.4'
-          # go.mod pins go 1.26.3 + a specific gVisor revision; let
-          # the toolchain directive resolve the compiler if it bumps.
+          go-version: '1.27.5'
+          # Keep this equal to the go line in go.mod. setup-go exports
+          # GOTOOLCHAIN=local, so a newer go line there fails the build
+          # instead of fetching a compiler.
           check-latest: true
           cache: true
 
@@ -84,7 +85,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Lint (Biome)
+      - name: Lint (Biome, message keys)
         run: npm run lint
 
       - name: Type-check + build (vue-tsc runs in build)
@@ -101,7 +102,7 @@ jobs:
       # actions/setup-go v7.0.0
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.26.4'
+          go-version: '1.27.5'
           check-latest: true
           cache: true
 
@@ -124,3 +125,12 @@ jobs:
         run: |
           go build -trimpath -tags ui \
             -o /tmp/veilbridged-ui ./cmd/veilbridged
+
+      - name: Third-party notices can be generated
+        # What a release ships next to the binary. Running it here means a
+        # new dependency with an unreviewed license, or without a license
+        # text, fails on the pull request that adds it. See cmd/notices.
+        run: |
+          (cd web && npm run build:maps)
+          go run ./cmd/notices -out /tmp/THIRD_PARTY_NOTICES \
+            -binary /tmp/veilbridged-ui

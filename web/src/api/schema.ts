@@ -22,6 +22,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/apply/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configuration edits staged but not yet applied */
+        get: operations["stagedChanges"];
+        put?: never;
+        post?: never;
+        /** Throw away the staged draft without touching the device */
+        delete: operations["discardStaged"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/apply/confirm": {
         parameters: {
             query?: never;
@@ -124,6 +142,257 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Devices on the local network: who is here now, who is new, how each is connected
+         * @description 404 means this device has no local network — a fact about the hardware, not an error.
+         */
+        get: operations["listDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/known": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark devices as known, taking their "new" mark off */
+        post: operations["markDevicesKnown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/{mac}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget what the panel remembers about a device (its name and "known") */
+        delete: operations["forgetDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/{mac}/internet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stage turning a device's internet off or back on (does not apply it)
+         * @description A firewall change: it goes through the apply bar and its confirmation window. The device loses the internet through the router; on the local network it still reaches other devices. Asking for what is already so returns no changes.
+         */
+        put: operations["stageDeviceInternet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/{mac}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give a device a name in the panel (takes effect at once; changes nothing on the network) */
+        put: operations["nameDevice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/{mac}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stage an internet schedule for a device (does not apply it)
+         * @description A firewall change, like turning internet off: it goes through the apply bar. Days are the days a window starts on; a window whose end is earlier than its start runs to the next morning. Times are the router's local time, and the schedule acts on the router's clock (see clock in GET /devices).
+         */
+        put: operations["stageDeviceSchedule"];
+        post?: never;
+        /** Stage removing a device's internet schedule (does not apply it) */
+        delete: operations["removeDeviceSchedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/{mac}/wake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wake a sleeping device on a cable (Wake-on-LAN); acts at once
+         * @description The router sends the wake packet on the local network. Whether the device wakes depends on the device (wake on network access switched on, a cable): it appears as online if it does. A device last seen on Wi-Fi is refused.
+         */
+        post: operations["wakeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live updates: one stream, topics system/apply/error */
+        get: operations["events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/firewall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zones, what they allow, forwarded ports and traffic rules */
+        get: operations["getFirewall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/firewall/port-forwards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stage a port forward, new or edited (does not apply it) */
+        put: operations["stagePortForward"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/firewall/port-forwards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stage the removal of a port forward (does not apply it) */
+        delete: operations["removePortForward"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/firewall/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stage a traffic rule of the owner's, new or edited (does not apply it) */
+        put: operations["stageFirewallRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/firewall/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stage the removal of a traffic rule of the owner's (does not apply it) */
+        delete: operations["removeFirewallRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/firewall/rules/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage moving a traffic rule of the owner's in the list (does not apply it) */
+        post: operations["moveFirewallRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network/interfaces": {
         parameters: {
             query?: never;
@@ -141,6 +410,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network/lan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The local network, its address handout and its clients */
+        get: operations["getLAN"];
+        /** Stage this router's own address on the local network (does not apply it) */
+        put: operations["stageLAN"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/lan/handout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stage the address handout (does not apply it) */
+        put: operations["stageHandout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/lan/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stage an address reserved for one device (does not apply it) */
+        put: operations["stageReservation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/lan/reservations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stage the removal of a reserved address (does not apply it) */
+        delete: operations["removeReservation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Static routes, each with whether the kernel is using it, and the connections a route can use */
+        get: operations["getStaticRoutes"];
+        /** Stage an IPv4 static route, new or edited (does not apply it) */
+        put: operations["stageStaticRoute"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/network/routes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stage the removal of a static route (does not apply it) */
+        delete: operations["removeStaticRoute"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/network/wan": {
         parameters: {
             query?: never;
@@ -150,7 +523,8 @@ export interface paths {
         };
         /** The uplink, and which rule identified it */
         get: operations["getWAN"];
-        put?: never;
+        /** Stage a new uplink configuration (does not apply it) */
+        put: operations["stageWAN"];
         post?: never;
         delete?: never;
         options?: never;
@@ -278,6 +652,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/routes/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where a device's traffic to an address goes
+         * @description The path the device's kernel picks for a packet from the local network to the address (marked the way the rules in place mark it): through the connection, directly, or blocked; the public address it leaves with; and whether the address answered on the port (the attempt is made from the router itself).
+         */
+        post: operations["probeRoute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routes/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Routing rules with their state on the device
+         * @description Every rule with what it does right now: in effect; blocked (its traffic is refused, not sent directly) because the connection is down, none is chosen, its networks do not take these addresses, or the device cannot route into it; overridden by another rule or by the connection's own networks; partly; waiting for DNS filtering (domain rules); saved and not applied yet; or refused when the device cannot answer. The state of a rule in place is where the device's routing sends a device's packet to a few addresses of its network (listed in paths). What is wrong with the routing as a whole is in refusal and error, once.
+         */
+        get: operations["routesStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/routes/{id}": {
         parameters: {
             query?: never;
@@ -330,6 +744,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** CPU/memory/storage history kept in RAM */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/probe": {
         parameters: {
             query?: never;
@@ -347,10 +778,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wifi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wi-Fi: networks, radios, the channels the country allows, and how the caller is connected
+         * @description 404 means the device has no radio — a fact about the hardware. Passwords are never in this answer; see GET /wifi/networks/{id}/password.
+         */
+        get: operations["getWiFi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wifi/country": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stage the Wi-Fi country on every radio (does not apply it) */
+        put: operations["stageWiFiCountry"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wifi/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stage turning the guest network's access points off or on; its name and password stay */
+        put: operations["stageWiFiGuestEnabled"];
+        /**
+         * Stage a guest network on every radio (or the given ones): internet only, no home devices, no panel
+         * @description Does not apply it. 409 when there is a guest network already (the panel's own or one made by hand), when other changes wait in the draft, or while an apply awaits confirmation. May renumber the home network's IPv6 once to leave room for the guests; the draft then says so in a row of its own.
+         */
+        post: operations["stageWiFiGuest"];
+        /**
+         * Stage removing the panel's guest network
+         * @description The home network's IPv6 numbering is not changed back: that would change its devices' addresses a second time.
+         */
+        delete: operations["removeWiFiGuest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wifi/networks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a network's name, password or security — applied at once, without a confirmation window
+         * @description Every device on the network is disconnected and has to join again with the new password. There is no automatic revert: devices that saw the new password refused do not come back when the old one is restored. Refused with 409 while other changes wait in the draft or an apply awaits confirmation.
+         */
+        put: operations["setWiFiAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wifi/networks/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A Wi-Fi network's password, asked for when somebody presses "Show" or "QR code" */
+        get: operations["getWiFiPassword"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wifi/radios/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stage a radio edit: on or off, channel, width (does not apply it)
+         * @description Goes through the apply bar and its confirmation window. The channel is "auto" or one of the radio's channels.
+         */
+        put: operations["stageWiFiRadio"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AccessConfig.json
+             */
+            readonly $schema?: string;
+            password?: string;
+            /** @enum {string} */
+            security?: "wpa2" | "wpa2-wpa3" | "";
+            ssid: string;
+        };
+        AccessOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AccessOutputBody.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["ConfigChange"][] | null;
+        };
+        AddressHandout: {
+            enabled: boolean;
+            first?: string;
+            last?: string;
+            /** Format: int64 */
+            leaseSeconds?: number;
+        };
+        AddressLease: {
+            /** Format: int64 */
+            expiresSec?: number;
+            hostname?: string;
+            ip: string;
+            mac: string;
+        };
         ApplyConfirmInputBody: {
             /**
              * Format: uri
@@ -360,6 +945,9 @@ export interface components {
             readonly $schema?: string;
             /** @description Token returned by POST /apply */
             token: string;
+        };
+        ApplyEvent: {
+            state: components["schemas"]["ApplyState"];
         };
         ApplyOutputBody: {
             /**
@@ -384,6 +972,8 @@ export interface components {
             phase: string;
             snapshot_id?: string;
             token?: string;
+            /** Format: int64 */
+            window_seconds: number;
         };
         ApplyTxInputBody: {
             /**
@@ -400,7 +990,123 @@ export interface components {
         };
         Capability: {
             available: boolean;
+            detail?: string;
             reason?: string;
+        };
+        ChangesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ChangesOutputBody.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["ConfigChange"][] | null;
+            dangerous: boolean;
+        };
+        ConfigChange: {
+            dangerous: boolean;
+            detail?: string;
+            from: string;
+            label: string;
+            /** @description Stable key of the label, for translating it in the UI (e.g. network.uplink.proto). The set of keys is fixed by the device; empty when there are no words for this setting yet and label is all there is. */
+            labelKey?: string;
+            /** @description Which entry the row is about when the setting belongs to one of several (a rule, a port forward, a reserved address): its name, or a description of it. Empty for a setting that exists once, and for a row that adds or removes a whole entry, whose value already describes it. */
+            subject?: string;
+            to: string;
+        };
+        Device: {
+            /** @description The panel is being used from this device */
+            here?: boolean;
+            /**
+             * @description Whether the router lets this device through to the internet: always, never (a block wins over a schedule), or by a schedule; includes a staged change that is not applied yet
+             * @enum {string}
+             */
+            internet: "allowed" | "blocked" | "scheduled";
+            /** @description Addresses the router knows for the device (the last known ones if it is not online); IPv4 first, then IPv6, no link-local */
+            ips: string[] | null;
+            /**
+             * Format: int64
+             * @description Seconds since the router last heard a device that is not online; absent if not heard since the panel started watching
+             */
+            lastSeenSec?: number;
+            link: components["schemas"]["DeviceLink"];
+            /** @description Hardware address, lower case; the key of the device (D-85) */
+            mac: string;
+            /** @description Name given in the panel; kept in the panel's settings, not published in DNS */
+            name?: string;
+            /** @description Not named and not marked as known yet */
+            new: boolean;
+            /** @description By the router's clock, the schedule keeps the device off the internet right now */
+            offBySchedule?: boolean;
+            /** @description Connected now: associated with an access point, or heard on the cable recently */
+            online: boolean;
+            /** @description The device uses a private (randomised) hardware address and may change it */
+            privateAddress: boolean;
+            /** @description What the device called itself when it asked for an address */
+            reportedName?: string;
+            /** @description Address reserved for this device on the local network */
+            reservedIp?: string;
+            /**
+             * Format: int64
+             * @description Bytes the device received through the router since counting started (see traffic)
+             */
+            rxBytes?: number;
+            /** @description When the router keeps this device off the internet */
+            schedule?: components["schemas"]["InternetSchedule"];
+            /** @description Router's local time (HH:MM) at which the schedule next turns the internet off or back on */
+            scheduleChangeAt?: string;
+            /**
+             * Format: int64
+             * @description Bytes the device sent through the router since counting started (see traffic)
+             */
+            txBytes?: number;
+        };
+        DeviceInternetInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeviceInternetInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description false turns the device's internet off, true turns it back on */
+            allowed: boolean;
+        };
+        DeviceLink: {
+            /**
+             * @description Wi-Fi band in GHz, while associated
+             * @enum {string}
+             */
+            band?: "2.4" | "5" | "6";
+            /**
+             * @description How the device reaches the router
+             * @enum {string}
+             */
+            kind: "cable" | "wifi" | "unknown";
+            /**
+             * Format: int64
+             * @description Signal the access point hears from the device, while associated
+             */
+            signalDbm?: number;
+        };
+        DeviceList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DeviceList.json
+             */
+            readonly $schema?: string;
+            clock?: components["schemas"]["RouterClock"];
+            devices: components["schemas"]["Device"][] | null;
+            /** @description This router can turn internet off for a device, now or by a schedule */
+            internetControl: boolean;
+            traffic?: components["schemas"]["TrafficCounting"];
+            /** @description This router can wake a sleeping device on a cable (Wake-on-LAN) */
+            wakeControl: boolean;
+            /**
+             * Format: int64
+             * @description How long the panel has been watching the network; last-seen times cannot go further back
+             */
+            watchingSec: number;
         };
         DiagnosticsOutputBody: {
             /**
@@ -419,6 +1125,10 @@ export interface components {
             message?: string;
             /** @description The value at the given location */
             value?: unknown;
+        };
+        ErrorEvent: {
+            detail: string;
+            topic: string;
         };
         ErrorModel: {
             /**
@@ -459,6 +1169,93 @@ export interface components {
              */
             type: string;
         };
+        FirewallRule: {
+            action: string;
+            enabled: boolean;
+            family?: string;
+            from?: string;
+            id: string;
+            name?: string;
+            ports?: string;
+            protocols: string[] | null;
+            system: boolean;
+            to?: string;
+            unsupported: string[] | null;
+        };
+        FirewallRuleConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FirewallRuleConfig.json
+             */
+            readonly $schema?: string;
+            /** @description accept, reject (the sender is told) or drop (silently) */
+            action: string;
+            /** @description For a new rule: the rule (id from GET /firewall) to place it in front of; empty puts it last. The first matching rule wins. */
+            before?: string;
+            enabled: boolean;
+            /** @description ipv4 or ipv6 to limit the rule to one; empty for both */
+            family?: string;
+            /** @description Zone the traffic comes from, as reported by GET /firewall, or * for any */
+            from: string;
+            /** @description Rule to edit, as reported by GET /firewall; empty adds a new one */
+            id?: string;
+            name?: string;
+            /** @description Destination ports for TCP/UDP: one, first-last, or several separated by spaces or commas; empty for any */
+            ports?: string;
+            protocols: string[] | null;
+            /** @description Zone the traffic goes to; empty for the router itself, * for any zone */
+            to?: string;
+        };
+        FirewallStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FirewallStatus.json
+             */
+            readonly $schema?: string;
+            forwardings: components["schemas"]["ZoneForwarding"][] | null;
+            portForwards: components["schemas"]["PortForward"][] | null;
+            rules: components["schemas"]["FirewallRule"][] | null;
+            zones: components["schemas"]["FirewallZone"][] | null;
+        };
+        FirewallZone: {
+            forward: string;
+            input: string;
+            live: boolean;
+            masquerade: boolean;
+            name: string;
+            networks: string[] | null;
+            output: string;
+            role?: string;
+        };
+        GuestConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/GuestConfig.json
+             */
+            readonly $schema?: string;
+            password: string;
+            /** @description Radio ids from GET /wifi; none means every radio */
+            radios?: string[] | null;
+            /** @enum {string} */
+            security?: "wpa2" | "wpa2-wpa3" | "";
+            ssid: string;
+        };
+        HandoutConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HandoutConfig.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
+            first?: string;
+            last?: string;
+            /** Format: int64 */
+            leaseSeconds?: number;
+        };
         ImportInputBody: {
             /**
              * Format: uri
@@ -475,6 +1272,42 @@ export interface components {
             kind: "awg-config" | "subscription";
             /** @description Subscription URL (kind=subscription) */
             url?: string;
+        };
+        InternetSchedule: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/InternetSchedule.json
+             */
+            readonly $schema?: string;
+            /** @description Days the window starts on: mon, tue, wed, thu, fri, sat, sun */
+            days: string[] | null;
+            /** @description Start of the window, the router's local time, HH:MM */
+            from: string;
+            /** @description End of the window, HH:MM; earlier than from means the next day (22:00 to 07:00 is overnight) */
+            to: string;
+        };
+        LANConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LANConfig.json
+             */
+            readonly $schema?: string;
+            address: string;
+            netmask: string;
+        };
+        LANStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LANStatus.json
+             */
+            readonly $schema?: string;
+            handout: components["schemas"]["AddressHandout"];
+            interface: components["schemas"]["NetworkInterface"];
+            leases?: components["schemas"]["AddressLease"][] | null;
+            reserved?: components["schemas"]["ReservedAddress"][] | null;
         };
         LoginInputBody: {
             /**
@@ -497,6 +1330,48 @@ export interface components {
             expiresAt: string;
             /** @description JWT bearer token */
             token: string;
+        };
+        MarkKnownInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MarkKnownInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Devices the owner knows; their "new" mark goes away */
+            macs: string[] | null;
+        };
+        MetricsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MetricsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            bufferBytes: number;
+            day: components["schemas"]["Sample"][] | null;
+            live: components["schemas"]["Sample"][] | null;
+        };
+        MoveFirewallRuleInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MoveFirewallRuleInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Rule (id from GET /firewall) to place it in front of; empty moves it to the end. The first matching rule wins. */
+            before?: string;
+        };
+        NameDeviceInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NameDeviceInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Name for the panel; empty removes the name. Not published in DNS */
+            name: string;
         };
         NetworkInterface: {
             device?: string;
@@ -551,6 +1426,35 @@ export interface components {
             ok: boolean;
             target: string;
         };
+        PortForward: {
+            enabled: boolean;
+            externalPort: string;
+            from: string;
+            id: string;
+            name?: string;
+            protocols: string[] | null;
+            toAddress: string;
+            toPort: string;
+        };
+        PortForwardConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PortForwardConfig.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
+            /** @description Port or first-last range on the router */
+            externalPort: string;
+            /** @description Entry to edit, as reported by GET /firewall; empty adds a new one */
+            id?: string;
+            name?: string;
+            protocols: string[] | null;
+            /** @description Device on the local network the connections go to */
+            toAddress: string;
+            /** @description Port on that device; empty keeps the external one */
+            toPort?: string;
+        };
         ProbeInputBody: {
             /**
              * Format: uri
@@ -566,6 +1470,81 @@ export interface components {
             /** @description Domain or IP to test */
             target: string;
         };
+        RadioConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RadioConfig.json
+             */
+            readonly $schema?: string;
+            /** @description "auto" or a channel number from the radio's channels */
+            channel: string;
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Channel width in MHz, one of the radio's widths
+             */
+            width: number;
+        };
+        ReservationConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ReservationConfig.json
+             */
+            readonly $schema?: string;
+            ip: string;
+            mac: string;
+            name?: string;
+        };
+        ReservedAddress: {
+            id?: string;
+            ip: string;
+            mac: string;
+            name?: string;
+        };
+        RouteInterface: {
+            ipv4: string[] | null;
+            name: string;
+            up: boolean;
+        };
+        RouteProbe: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RouteProbe.json
+             */
+            readonly $schema?: string;
+            address: string;
+            answered: boolean;
+            connection?: string;
+            detail?: string;
+            egressIp?: string;
+            /** Format: int64 */
+            latencyMs?: number;
+            noRoute?: boolean;
+            /** Format: int64 */
+            port: number;
+            rule?: components["schemas"]["RouteRule"];
+            target: string;
+            /** @enum {string} */
+            via: "connection" | "direct" | "blocked";
+        };
+        RouteProbeInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RouteProbeInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description TCP port to try; 0 or absent means 443
+             */
+            port?: number;
+            /** @description Address or name, usually one from a rule */
+            target: string;
+        };
         RouteRule: {
             /**
              * Format: uri
@@ -578,6 +1557,29 @@ export interface components {
             note?: string;
             target: string;
             value: string;
+        };
+        RouterClock: {
+            /** @description The router's local time, HH:MM */
+            now: string;
+            /** @description The router's clock was checked against the internet since it started */
+            synced: boolean;
+            /** @description The router's time zone, as set on the router (e.g. Europe/Moscow, or UTC) */
+            timezone: string;
+            /**
+             * @description The router's local day of the week
+             * @enum {string}
+             */
+            weekday: "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+        };
+        RoutesStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RoutesStatus.json
+             */
+            readonly $schema?: string;
+            interfaces: components["schemas"]["RouteInterface"][] | null;
+            routes: components["schemas"]["StaticRoute"][] | null;
         };
         RuleBody: {
             /**
@@ -600,6 +1602,119 @@ export interface components {
             target: "tunnel" | "direct";
             /** @description Domain or CIDR */
             value: string;
+        };
+        RulePath: {
+            address: string;
+            rule?: components["schemas"]["RouteRule"];
+            /** @enum {string} */
+            via: "connection" | "direct" | "blocked";
+        };
+        RuleStatus: {
+            id: string;
+            kind: string;
+            note?: string;
+            overrides?: string[] | null;
+            paths?: components["schemas"]["RulePath"][] | null;
+            reason?: string;
+            /** @enum {string} */
+            state: "active" | "blocked" | "overridden" | "partly" | "pending" | "applying" | "refused";
+            target: string;
+            value: string;
+        };
+        RulesConnection: {
+            detail?: string;
+            /** Format: int64 */
+            handshakeAgeSec: number;
+            name?: string;
+            networks?: string[] | null;
+            nodeId?: string;
+            /** @enum {string} */
+            state: "up" | "down" | "none";
+        };
+        RulesStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RulesStatus.json
+             */
+            readonly $schema?: string;
+            applyError?: string;
+            connection: components["schemas"]["RulesConnection"];
+            error?: string;
+            refusal?: string;
+            rules: components["schemas"]["RuleStatus"][] | null;
+            unapplied: boolean;
+        };
+        Sample: {
+            /** Format: int64 */
+            at: number;
+            /** Format: double */
+            cpuPercent: number;
+            /** Format: int64 */
+            memTotal: number;
+            /** Format: int64 */
+            memUsed: number;
+            /** Format: int64 */
+            storageUsed: number;
+        };
+        StageCountryInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/StageCountryInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Two-letter country code, e.g. RU */
+            country: string;
+        };
+        StageGuestEnabledInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/StageGuestEnabledInputBody.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
+        };
+        StaticRoute: {
+            active: boolean;
+            enabled: boolean;
+            family: string;
+            gateway?: string;
+            id: string;
+            interface: string;
+            /** Format: int64 */
+            metric: number;
+            name?: string;
+            target: string;
+            unsupported: string[] | null;
+        };
+        StaticRouteConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/StaticRouteConfig.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
+            /** @description Next hop on the chosen connection's network; empty for a network reached directly */
+            gateway?: string;
+            /** @description Route to edit, as reported by GET /network/routes; empty adds a new one */
+            id?: string;
+            /** @description Connection to leave through (GET /network/routes lists them); empty picks the one whose network holds the gateway */
+            interface?: string;
+            /**
+             * Format: int64
+             * @description Lower wins between routes to the same network
+             */
+            metric?: number;
+            name?: string;
+            /** @description IPv4 network (10.8.0.0/24) or a single address; host bits are cleared the way the device clears them */
+            target: string;
+        };
+        SystemEvent: {
+            sample: components["schemas"]["Sample"];
+            system: components["schemas"]["SystemInfo"];
         };
         SystemInfo: {
             /**
@@ -632,6 +1747,33 @@ export interface components {
             uptimeSec: number;
             wanIP?: string;
         };
+        TrafficCounting: {
+            /** @description Some traffic bypasses the counters (flow offloading is on); the numbers are too low */
+            partial: boolean;
+            /** @description Counting started when the router started */
+            sinceBoot: boolean;
+            /**
+             * Format: int64
+             * @description How long the router has been counting, in seconds
+             */
+            sinceSec: number;
+        };
+        WANConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/WANConfig.json
+             */
+            readonly $schema?: string;
+            address?: string;
+            dns?: string[] | null;
+            gateway?: string;
+            interface?: string;
+            netmask?: string;
+            password?: string;
+            proto: string;
+            username?: string;
+        };
         WANStatus: {
             /**
              * Format: uri
@@ -642,6 +1784,87 @@ export interface components {
             candidates?: string[] | null;
             interface: components["schemas"]["NetworkInterface"];
             selectedBy: string;
+        };
+        WiFiChannel: {
+            /** Format: int64 */
+            channel: number;
+            radar?: boolean;
+        };
+        WiFiGuest: {
+            /** @enum {string} */
+            blocked?: "shared-zone" | "open-rule" | "guest-rule" | "no-uplink" | "no-nat" | "split-uplink" | "no-dhcp" | "weakened" | "unchecked";
+            blockedBy?: string;
+            ipv6: boolean;
+            network?: string;
+            onAir: boolean;
+            renumbersHome: boolean;
+            /** @enum {string} */
+            state: "none" | "on" | "off" | "foreign";
+        };
+        WiFiHere: {
+            band?: string;
+            /** @enum {string} */
+            kind: "wifi" | "cable" | "other";
+            radio?: string;
+        };
+        WiFiNetwork: {
+            /** Format: int64 */
+            devices: number;
+            enabled: boolean;
+            hasPassword: boolean;
+            /** @description Stable name of the network on the device */
+            id: string;
+            /** @enum {string} */
+            kind: "main" | "guest" | "other";
+            radios: string[] | null;
+            /** @enum {string} */
+            security: "wpa2" | "wpa2-wpa3" | "wpa3" | "open" | "other";
+            ssid: string;
+        };
+        WiFiPasswordOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/WiFiPasswordOutputBody.json
+             */
+            readonly $schema?: string;
+            password: string;
+        };
+        WiFiRadio: {
+            auto: boolean;
+            band: string;
+            /** Format: int64 */
+            channel?: number;
+            /** Format: int64 */
+            channelNow?: number;
+            channels: components["schemas"]["WiFiChannel"][] | null;
+            /** Format: int64 */
+            devices: number;
+            enabled: boolean;
+            /** @description Stable name of the radio on the device */
+            id: string;
+            /** @enum {string} */
+            state: "up" | "starting" | "checking-radar" | "down";
+            /** Format: int64 */
+            width?: number;
+            widths: number[] | null;
+        };
+        WiFiStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/WiFiStatus.json
+             */
+            readonly $schema?: string;
+            country: string;
+            guest?: components["schemas"]["WiFiGuest"];
+            here?: components["schemas"]["WiFiHere"];
+            networks: components["schemas"]["WiFiNetwork"][] | null;
+            radios: components["schemas"]["WiFiRadio"][] | null;
+        };
+        ZoneForwarding: {
+            from: string;
+            to: string;
         };
     };
     responses: never;
@@ -702,6 +1925,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApplyState"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stagedChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    discardStaged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -902,7 +2181,7 @@ export interface operations {
             };
         };
     };
-    listInterfaces: {
+    listDevices: {
         parameters: {
             query?: never;
             header?: never;
@@ -917,54 +2196,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NetworkInterface"][] | null;
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Not Implemented */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    getWAN: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WANStatus"];
+                    "application/json": components["schemas"]["DeviceList"];
                 };
             };
             /** @description Not Found */
@@ -996,6 +2228,981 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    markDevicesKnown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkKnownInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    forgetDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hardware address of the device, e.g. 00:00:5e:00:53:10 */
+                mac: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageDeviceInternet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hardware address of the device */
+                mac: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceInternetInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    nameDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hardware address of the device */
+                mac: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameDeviceInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageDeviceSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hardware address of the device */
+                mac: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InternetSchedule"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeDeviceSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hardware address of the device, e.g. 00:00:5e:00:53:10 */
+                mac: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    wakeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hardware address of the device, e.g. 00:00:5e:00:53:10 */
+                mac: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": ({
+                        data: components["schemas"]["ApplyEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "apply";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    } | {
+                        data: components["schemas"]["ErrorEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "error";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    } | {
+                        data: components["schemas"]["SystemEvent"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "system";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    })[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getFirewall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stagePortForward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortForwardConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removePortForward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Port forward entry as reported by GET /firewall */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageFirewallRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirewallRuleConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeFirewallRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule as reported by GET /firewall */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    moveFirewallRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule to move, as reported by GET /firewall */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveFirewallRuleInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listInterfaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkInterface"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLAN: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LANStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageLAN: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LANConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageHandout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoutConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation entry as reported by GET /network/lan */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getStaticRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutesStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageStaticRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaticRouteConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeStaticRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Route as reported by GET /network/routes */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getWAN: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WANStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageWAN: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WANConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1252,6 +3459,68 @@ export interface operations {
             };
         };
     };
+    probeRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteProbeInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteProbe"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    routesStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulesStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     updateRoute: {
         parameters: {
             query?: never;
@@ -1379,6 +3648,35 @@ export interface operations {
             };
         };
     };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     probePath: {
         parameters: {
             query?: never;
@@ -1403,6 +3701,618 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getWiFi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WiFiStatus"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageWiFiCountry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageCountryInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageWiFiGuestEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageGuestEnabledInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageWiFiGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeWiFiGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setWiFiAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The network's id from GET /wifi */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getWiFiPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The network's id from GET /wifi */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WiFiPasswordOutputBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stageWiFiRadio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The radio's id from GET /wifi */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RadioConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

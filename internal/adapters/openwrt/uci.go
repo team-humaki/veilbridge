@@ -62,6 +62,18 @@ var allowedCommands = map[string]bool{
 	"uci":                 true,
 	"tar":                 true,
 	"/sbin/reload_config": true,
+	// The router's own firewall judges a draft before it is staged (D-66).
+	// It was missing from here from the start (#61): the check failed on
+	// every router, the failure read as "no warnings", and every draft
+	// passed — while the tests, whose fake runner accepts anything, passed
+	// too.
+	fw4Program: true,
+	// Per-device traffic (#56, D-99): the panel's own counting table, read
+	// and put in place with nft. Nothing else in fw4's tables is touched.
+	nftProgram: true,
+	// The connection's own routing table and rules (#47, D-107); main is
+	// netifd's and is not written.
+	ipProgram: true,
 }
 
 func runCommand(ctx context.Context, name string, args ...string) ([]byte, error) {

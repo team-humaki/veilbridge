@@ -1,0 +1,343 @@
+/* The panel's visual layer (M2.7).
+ *
+ * These are the tokens of the accepted mockups, mapped onto the variables
+ * Element Plus actually reads. Until now the code took the STRUCTURE of those
+ * mockups and none of their looks: measured on a live device, the panel was
+ * rendering in Times — no font family was set anywhere, so the browser fell
+ * back to its default serif — with pure black text and stock blue buttons
+ * next to a mockup built on ink #1B1B18 and teal #17605C. An accepted mockup
+ * that the product does not follow is not a design, it is a picture.
+ *
+ * Fonts are the one place this deliberately differs from the mockup. The
+ * mockups load IBM Plex from Google Fonts; a VPN gateway's own control panel
+ * may not fetch a font from a third party — the device is often offline by
+ * design, and the request would announce every visit to the panel to someone
+ * else. So the scale, weights and rhythm are the mockup's, and the faces are
+ * whatever the operator's system already has. Bundling IBM Plex is a separate
+ * decision with a flash cost to measure first.
+ */
+
+/* `:root:root`, not `:root`. Element Plus is registered per component, so its
+   stylesheets are injected by the bundler AFTER this file; at equal
+   specificity the last rule wins and the library's defaults came back. The
+   doubled selector wins on specificity instead of on order, which is the one
+   thing a per-component import cannot take away. Measured: without it
+   --el-bg-color-page stayed #f2f3f5 and the page kept the stock grey. */
+:root:root {
+  /* --- palette, light --- */
+  --vb-bg: #f4f4f1;
+  --vb-surface: #ffffff;
+  --vb-surface-2: #fafaf8;
+  --vb-surface-3: #ececE6;
+  --vb-border: #dfdfd8;
+  --vb-border-strong: #c3c3b8;
+  --vb-text: #1b1b18;
+  --vb-muted: #5e5e56;
+  --vb-accent: #17605c;
+  --vb-accent-ink: #114d4a;
+  --vb-accent-soft: #e1eeed;
+
+  /* --- type --- */
+  --vb-font: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --vb-font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* --- Element Plus reads these --- */
+  --el-font-family: var(--vb-font);
+  --el-font-size-base: 14px;
+
+  --el-color-primary: var(--vb-accent);
+  /* Element Plus derives hovers and disabled states from these. They are
+     written out rather than left to the library's defaults, which are mixed
+     against its own blue. */
+  --el-color-primary-light-3: #3c7d79;
+  --el-color-primary-light-5: #6ba09d;
+  --el-color-primary-light-7: #a3c4c2;
+  --el-color-primary-light-8: #c2d9d7;
+  --el-color-primary-light-9: var(--vb-accent-soft);
+  --el-color-primary-dark-2: var(--vb-accent-ink);
+
+  --el-color-success: #1f6b43;
+  --el-color-success-light-9: #e3f0e8;
+  --el-color-warning: #8a5600;
+  --el-color-warning-light-9: #f7eeda;
+  --el-color-danger: #a3271f;
+  --el-color-danger-light-9: #f8e6e4;
+  --el-color-error: #a3271f;
+  --el-color-error-light-9: #f8e6e4;
+  --el-color-info: var(--vb-muted);
+
+  --el-text-color-primary: var(--vb-text);
+  --el-text-color-regular: #3b3b35;
+  --el-text-color-secondary: var(--vb-muted);
+  /* Measured, not picked by eye: #8a8a80 gives 3.48:1 on the page tone, and
+     this token colours the search hint and the "not built yet" sections —
+     text people actually read. 4.5:1 is the floor (M2.5). */
+  --el-text-color-placeholder: #6b6b63;
+
+  --el-bg-color: var(--vb-surface);
+  --el-bg-color-page: var(--vb-bg);
+  --el-bg-color-overlay: var(--vb-surface);
+  --el-fill-color-blank: var(--vb-surface);
+  --el-fill-color-light: var(--vb-surface-2);
+  --el-fill-color: var(--vb-surface-3);
+  --el-fill-color-lighter: var(--vb-surface-2);
+
+  --el-border-color: var(--vb-border);
+  --el-border-color-light: var(--vb-border);
+  --el-border-color-lighter: var(--vb-border);
+  --el-border-color-extra-light: var(--vb-surface-3);
+  --el-border-color-dark: var(--vb-border-strong);
+  --el-border-radius-base: 8px;
+  /* Мерки сняты с принятых артбордов (Lan-Main, Wan-Main), а не выбраны на
+     глаз: карточка 12, элементы управления 8, тег 6. */
+  --el-card-border-radius: 12px;
+  --el-card-padding: 16px;
+  /* Рост элементов управления: в макете кнопка и поле 44px, у Element Plus по
+     умолчанию 32 — разница видна на каждом экране. */
+  --el-component-size: 44px;
+  --el-component-size-small: 36px;
+  --el-component-size-large: 44px;
+
+  --el-box-shadow-light: 0 1px 2px rgb(20 20 18 / 5%);
+  --el-box-shadow: 0 1px 2px rgb(20 20 18 / 6%), 0 10px 28px rgb(20 20 18 / 8%);
+}
+
+/* Dark is a first-class theme, not an inversion: its own ink, its own accent
+   (the light-theme teal fails contrast on a dark surface), its own borders. */
+html.dark:root {
+  --vb-bg: #121211;
+  --vb-surface: #1c1c1a;
+  --vb-surface-2: #232320;
+  --vb-surface-3: #2c2c28;
+  --vb-border: #33332e;
+  --vb-border-strong: #4a4a42;
+  --vb-text: #f1f0ea;
+  --vb-muted: #a2a299;
+  --vb-accent: #4fb3ac;
+  --vb-accent-ink: #6fc8c1;
+  --vb-accent-soft: #14312f;
+
+  --el-color-primary: var(--vb-accent);
+  --el-color-primary-light-3: #3f918c;
+  --el-color-primary-light-5: #2f6f6b;
+  --el-color-primary-light-7: #204f4c;
+  --el-color-primary-light-8: #1a403e;
+  --el-color-primary-light-9: var(--vb-accent-soft);
+  --el-color-primary-dark-2: var(--vb-accent-ink);
+
+  --el-color-success: #6bc48d;
+  --el-color-success-light-9: #16301f;
+  --el-color-warning: #e0a93d;
+  --el-color-warning-light-9: #32260e;
+  --el-color-danger: #ee8d83;
+  --el-color-danger-light-9: #351815;
+  --el-color-error: #ee8d83;
+  --el-color-error-light-9: #351815;
+
+  --el-text-color-primary: var(--vb-text);
+  --el-text-color-regular: #d8d7d0;
+  --el-text-color-secondary: var(--vb-muted);
+  /* 4.11:1 on #121211 was below the floor; this clears it. */
+  --el-text-color-placeholder: #9b9b92;
+
+  --el-bg-color: var(--vb-surface);
+  --el-bg-color-page: var(--vb-bg);
+  --el-bg-color-overlay: var(--vb-surface-2);
+  --el-fill-color-blank: var(--vb-surface);
+  --el-fill-color-light: var(--vb-surface-2);
+  --el-fill-color: var(--vb-surface-3);
+  --el-fill-color-lighter: var(--vb-surface-2);
+
+  --el-border-color: var(--vb-border);
+  --el-border-color-light: var(--vb-border);
+  --el-border-color-lighter: var(--vb-border);
+  --el-border-color-extra-light: var(--vb-surface-3);
+  --el-border-color-dark: var(--vb-border-strong);
+
+  --el-box-shadow-light: 0 1px 2px rgb(0 0 0 / 40%);
+  --el-box-shadow: 0 1px 2px rgb(0 0 0 / 45%), 0 10px 28px rgb(0 0 0 / 45%);
+}
+
+/* The page itself. Without this the body carried no font family at all, which
+   is how a router panel ended up rendering in Times. */
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--vb-font);
+  font-size: var(--el-font-size-base);
+  line-height: 1.45;
+  color: var(--vb-text);
+  background: var(--vb-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Form controls do not inherit type from the page: a button renders in the
+   browser's own face unless told otherwise, which is why the panel's buttons
+   came out in Arial while its text was already correct. */
+button,
+input,
+select,
+textarea,
+optgroup {
+  font: inherit;
+}
+
+/* Addresses, hardware addresses and configuration keys are compared against
+   stickers and pasted into support threads: they are read character by
+   character, so they get a monospaced face and never a proportional one. */
+.vb-mono,
+code,
+kbd,
+samp {
+  font-family: var(--vb-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark theme: ink on the accent, not white.
+ *
+ * The dark accent is a LIGHT teal, so Element Plus's default white button
+ * label lands at 2.51:1 on it — measured on the device. The accepted mockups
+ * solve it the same way: a near-black ink on the light accent. Same for the
+ * danger colour, which is a light coral in the dark theme.
+ */
+html.dark .el-button--primary {
+  --el-button-text-color: #0e1f1e;
+  --el-button-hover-text-color: #0e1f1e;
+  --el-button-active-text-color: #0e1f1e;
+  --el-button-disabled-text-color: #0e1f1e;
+}
+html.dark .el-button--danger {
+  --el-button-text-color: #2a100c;
+  --el-button-hover-text-color: #2a100c;
+  --el-button-active-text-color: #2a100c;
+}
+/* The selected segment of a radio group is an accent surface too. Its label
+   colour comes from a variable Element Plus sets ON THE COMPONENT, so a root
+   value does not reach it — measured on the device, where the root override
+   was ignored and the label stayed white at 2.51:1. */
+html.dark .el-radio-button {
+  --el-radio-button-checked-text-color: #0e1f1e;
+}
+html.dark .el-tag--dark {
+  --el-tag-text-color: #0e1f1e;
+}
+
+/* Icons (M2.9). Sizes ride font-size, because <el-icon> draws at 1em; colour
+   comes from the surrounding text, so one set serves both themes. */
+.vb-ico {
+  font-size: 18px;
+}
+.vb-ico--sm {
+  font-size: 14px;
+}
+.vb-ico--lg {
+  font-size: 24px;
+}
+.vb-ico--xl {
+  font-size: 44px;
+}
+
+/* Размеры и отступы принятых макетов (M2.8).
+ *
+ * Перенос замеров с артбордов: карточка радиусом 12 и отступами 14/16,
+ * заголовок экрана 600, шапка таблицы 11px прописными с разрядкой.
+ *
+ * Селекторы удвоены по той же причине, по которой переменные объявлены через
+ * `:root:root`: стили Element Plus подключаются покомпонентно и попадают в
+ * бандл ПОСЛЕ наших, поэтому при равной специфичности побеждали они. Замерено
+ * на устройстве: без удвоения радиус карточки оставался 4px.
+ */
+.el-card.el-card {
+  --el-card-border-radius: 12px;
+  --el-card-padding: 16px;
+}
+.el-card.el-card .el-card__header {
+  padding: 14px 16px;
+}
+.el-card.el-card .el-card__body {
+  padding: 16px;
+}
+/* Заголовок экрана: 600, а не 700 — в макете он спокойнее. */
+h1 {
+  font-weight: 600;
+}
+/* Тег: в макете это не «пилюля», а скругление 6 с более плотным начертанием.
+   Пилюля остаётся там, где она задана свойством round (пометка «скоро»). */
+.el-tag.el-tag:not(.is-round) {
+  --el-tag-border-radius: 6px;
+
+  height: 24px;
+  padding: 0 9px;
+  font-weight: 500;
+}
+/* Шапка таблицы говорит тем же голосом, что подписи фактов. */
+.el-table th.el-table__cell .cell {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--vb-muted);
+}
+.el-table td.el-table__cell .cell {
+  font-size: 13px;
+}
+.el-table th.el-table__cell,
+.el-table td.el-table__cell {
+  padding: 8px 0;
+}
+
+/* Сетка фактов — общий блок макетов (`.facts` в vb.css), а не приём одного
+   экрана: её используют «Интернет» и «Локальная сеть», и вторая копия в
+   scoped-стилях разошлась бы с первой незаметно. Замер артбордов: колонки
+   auto-fit от 146, промежутки 14/22, подпись 11/600 прописными, значение 16.
+   Значение было 14 в коде экрана 04 — это расхождение с макетом, снято здесь. */
+.vb-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
+  gap: 14px 22px;
+  margin: 0;
+}
+.vb-facts__i {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vb-facts dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--vb-muted);
+}
+.vb-facts dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+/* Адреса в сетке фактов — моноширинные и без насыщенности: их читают
+   посимвольно, а не бегло. */
+.vb-facts dd.vb-mono {
+  font-weight: 400;
+}
+
+/* Element Plus positions a field's error absolutely, under the field. Every
+   refusal in this panel is two lines — our sentence and the device's own
+   words — so an absolute error lies over whatever comes next: the next
+   label (local network, #33), a one-click fix button (static routes, #48),
+   the next field (firewall, #36). Three screens hit it one by one; this is
+   the one place that fixes it for every form, the ones not written yet
+   included. Two classes: the component CSS is auto-imported AFTER this file,
+   and at equal specificity its `position: absolute` won (measured). */
+.el-form-item .el-form-item__error {
+  position: static;
+  padding-top: 4px;
+  line-height: 1.4;
+}

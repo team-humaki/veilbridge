@@ -540,3 +540,75 @@ func TestSnapshotIDFollowsTheNewestTransaction(t *testing.T) {
 		t.Fatalf("snapshot id = %q after the second revert, want snap-2", got)
 	}
 }
+
+// #29: the panel tells the operator how long they will have BEFORE they press
+// Apply, so the window is part of the state at every phase — the default while
+// idle, the real one while a change waits, and the default again afterwards.
+func TestTheStateCarriesTheConfirmationWindow(t *testing.T) {
+	f := &fakeApplier{}
+	c, _ := newTestCoordinator(f)
+	def := int(DefaultApplyWindow / time.Second)
+
+	if got := c.State().WindowSeconds; got != def {
+		t.Fatalf("idle window = %d, want the default %d", got, def)
+	}
+	st, err := c.Apply(37 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.WindowSeconds != 37 || c.State().WindowSeconds != 37 {
+		t.Fatalf("window while waiting = %d/%d, want the transaction's own 37",
+			st.WindowSeconds, c.State().WindowSeconds)
+	}
+	if _, err := c.Confirm(st.Token); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.State().WindowSeconds; got != def {
+		t.Errorf("window after confirm = %d, want the default %d for the next change", got, def)
+	}
+}
+
+// Stage holds the coordinator: an apply asked for while a long staging runs
+// waits for it, so it never commits half of it (#58: a guest network's
+// bridge and access points without the firewall zone that closes the router).
+func TestStageKeepsApplyOutUntilItEnds(t *testing.T) {
+	f := &fakeApplier{id: "snap-1"}
+	c, _ := newTestCoordinator(f)
+	inside, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- c.Stage(func() error {
+			close(inside)
+			<-release
+			return nil
+		})
+	}()
+	<-inside
+	applied := make(chan struct{})
+	go func() {
+		_, _ = c.Apply(time.Minute)
+		close(applied)
+	}()
+	select {
+	case <-applied:
+		t.Fatal("apply ran in the middle of a staging")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	<-applied
+}
+
+func TestStageRefusedWhileAChangeAwaitsConfirmation(t *testing.T) {
+	f := &fakeApplier{id: "snap-1"}
+	c, _ := newTestCoordinator(f)
+	if _, err := c.Apply(time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	ran := false
+	if err := c.Stage(func() error { ran = true; return nil }); !errors.Is(err, ErrApplyInFlight) || ran {
+		t.Errorf("err = %v ran = %v", err, ran)
+	}
+}

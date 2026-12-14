@@ -67,6 +67,40 @@ func (p sysProbe) Capabilities() core.Capabilities {
 		core.CapUSB:         p.usb(),
 		core.CapKernelTUN:   p.kernelTUN(),
 		core.CapIPv6:        p.ipv6(),
+		core.CapDHCPServer:  p.dhcpServer(),
+	}
+}
+
+// dhcpServer answers whether a local network is physically possible: a
+// second network port, or a radio. Physical ports are the netdevs with a
+// `device` link; bridges, loopback and tunnels have none. Measured: the x86
+// stand has eth0 and eth1, the router eth0, lan1-lan4 and wan, plus two
+// radios.
+//
+// It is deliberately about hardware and not about configuration. A router whose
+// configuration simply has no `lan` section can have one, and the local
+// network screen says so on its own (404 from GET /network/lan); hiding the
+// section there would make an unconfigured device look like a smaller one.
+func (p sysProbe) dhcpServer() core.Capability {
+	devices, err := listDir(p.sysClassNet)
+	if err != nil {
+		return core.Capability{
+			Reason: "cannot tell how many network ports this device has",
+			Detail: fmt.Sprintf("cannot read %s", p.sysClassNet),
+		}
+	}
+	var ports []string
+	for _, dev := range devices {
+		if exists(filepath.Join(p.sysClassNet, dev, "device")) {
+			ports = append(ports, dev)
+		}
+	}
+	if len(ports) >= 2 || p.wifi().Available {
+		return core.Capability{Available: true}
+	}
+	return core.Capability{
+		Reason: "this device has a single network port and no Wi-Fi, so there is no local network to hand addresses out on",
+		Detail: fmt.Sprintf("physical network interfaces: %d %v, no radio", len(ports), ports),
 	}
 }
 
@@ -79,9 +113,12 @@ func (p sysProbe) wifi() core.Capability {
 	case err != nil:
 		// No wireless subsystem at all. Usually no radio; it can also be a
 		// driver that never loaded, so the wording does not swear about which.
-		return core.Capability{Reason: "no Wi-Fi available: this kernel has no wireless subsystem (no radio, or its driver did not load)"}
+		return core.Capability{
+			Reason: "this device has no Wi-Fi",
+			Detail: "the kernel exposes no wireless subsystem: no radio, or its driver did not load",
+		}
 	case len(radios) == 0:
-		return core.Capability{Reason: "no Wi-Fi radio on this device"}
+		return core.Capability{Reason: "this device has no Wi-Fi radio"}
 	default:
 		return core.Capability{Available: true}
 	}
@@ -94,7 +131,10 @@ func (p sysProbe) wifi() core.Capability {
 func (p sysProbe) switchPorts() core.Capability {
 	devices, err := listDir(p.sysClassNet)
 	if err != nil {
-		return core.Capability{Reason: fmt.Sprintf("cannot read %s", p.sysClassNet)}
+		return core.Capability{
+			Reason: "cannot tell whether this device has a managed switch",
+			Detail: fmt.Sprintf("cannot read %s", p.sysClassNet),
+		}
 	}
 	for _, dev := range devices {
 		if isDir(filepath.Join(p.sysClassNet, dev, "dsa")) {
@@ -108,7 +148,7 @@ func (p sysProbe) switchPorts() core.Capability {
 	if switches, err := listDir(p.sysClassSwitch); err == nil && len(switches) > 0 {
 		return core.Capability{Available: true}
 	}
-	return core.Capability{Reason: "no managed switch on this device: its ports cannot be controlled separately"}
+	return core.Capability{Reason: "this device has no managed switch, so its ports cannot be controlled separately"}
 }
 
 // usb reports whether the board has a USB controller - not whether anything
@@ -119,9 +159,12 @@ func (p sysProbe) usb() core.Capability {
 	entries, err := listDir(p.sysBusUSB)
 	switch {
 	case err != nil:
-		return core.Capability{Reason: "no USB port on this device (this kernel has no USB support)"}
+		return core.Capability{
+			Reason: "this device has no USB port",
+			Detail: "the kernel has no USB support compiled in",
+		}
 	case len(entries) == 0:
-		return core.Capability{Reason: "no USB controller on this device"}
+		return core.Capability{Reason: "this device has no USB port"}
 	default:
 		return core.Capability{Available: true}
 	}
@@ -133,17 +176,33 @@ func (p sysProbe) usb() core.Capability {
 // behind by an unloaded module is still there but no longer works; and a
 // daemon without permission on it will fail at the first tunnel, not here.
 // Opening it once at start up answers all three for the price of one syscall.
+// kernelTunnelReason is what every kernel-tunnel failure means to the person
+// reading the panel: the gateway still works, but only for itself. Which of
+// the three technical causes it was belongs in Detail — the consequence is
+// identical, and it is the consequence that decides what the user does next.
+const kernelTunnelReason = "this device cannot run tunnels in the kernel, " +
+	"so the gateway works in a fallback mode that does not serve the whole local network"
+
 func (p sysProbe) kernelTUN() core.Capability {
 	info, err := os.Stat(p.devNetTUN)
 	if err != nil {
-		return core.Capability{Reason: "no /dev/net/tun: install kmod-tun to use the kernel engine"}
+		return core.Capability{
+			Reason: kernelTunnelReason,
+			Detail: "/dev/net/tun is missing; installing the kmod-tun package adds it",
+		}
 	}
 	if info.Mode()&os.ModeCharDevice == 0 {
-		return core.Capability{Reason: "/dev/net/tun exists but is not a character device"}
+		return core.Capability{
+			Reason: kernelTunnelReason,
+			Detail: "/dev/net/tun exists but is not a character device",
+		}
 	}
 	f, err := os.OpenFile(p.devNetTUN, os.O_RDWR, 0)
 	if err != nil {
-		return core.Capability{Reason: fmt.Sprintf("/dev/net/tun cannot be opened: %v", err)}
+		return core.Capability{
+			Reason: kernelTunnelReason,
+			Detail: fmt.Sprintf("/dev/net/tun cannot be opened: %v", err),
+		}
 	}
 	_ = f.Close()
 	return core.Capability{Available: true}
@@ -151,7 +210,10 @@ func (p sysProbe) kernelTUN() core.Capability {
 
 func (p sysProbe) ipv6() core.Capability {
 	if _, err := os.Stat(p.procNetIPv6); err != nil {
-		return core.Capability{Reason: "no IPv6 on this device: the kernel was built without it"}
+		return core.Capability{
+			Reason: "this device does not support IPv6",
+			Detail: "the kernel was built without IPv6",
+		}
 	}
 	return core.Capability{Available: true}
 }
@@ -171,4 +233,12 @@ func listDir(path string) ([]string, error) {
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// exists reports whether path is there at all. /sys/class/net/<dev>/device is
+// a symlink to the bus device, and following it is not needed to know the
+// port is physical.
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }

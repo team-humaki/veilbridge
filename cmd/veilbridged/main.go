@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/veilbridge-os/veilbridge/internal/adapters"
+	"github.com/veilbridge-os/veilbridge/internal/adapters/openwrt"
 	"github.com/veilbridge-os/veilbridge/internal/api"
 	"github.com/veilbridge-os/veilbridge/internal/buildinfo"
 	"github.com/veilbridge-os/veilbridge/internal/config"
@@ -32,6 +35,13 @@ func main() {
 		dumpOpenAPI = flag.Bool("dump-openapi", false, "print the generated OpenAPI YAML and exit (CI snapshot)")
 		demo        = flag.Bool("demo", false, "serve sample data from an in-memory adapter: no OS access, no tunnels (UI development, screenshots, trying the panel without hardware)")
 		showVersion = flag.Bool("version", false, "print the build version and exit")
+		// Emergency access (#38, D-77): a way back when a network change
+		// stuck and took the panel with it. They work without the panel's
+		// own configuration and never start the server.
+		restoreNet   = flag.Bool("restore-network", false, "put back the network, firewall and address-handout settings from before the last change that stuck, and exit")
+		restorePoint = flag.String("restore-point", "", "like -restore-network, from this restore point (see -list-restore-points)")
+		listPoints   = flag.Bool("list-restore-points", false, "list the restore points and what differs in each from the settings now, and exit")
+		force        = flag.Bool("force", false, "with -restore-network: restore even while a change waits for confirmation")
 	)
 	flag.Parse()
 
@@ -44,6 +54,10 @@ func main() {
 			log.Fatalf("version: %v", err)
 		}
 		return
+	}
+
+	if *restoreNet || *restorePoint != "" || *listPoints {
+		os.Exit(emergencyRestore(*listPoints, *restorePoint, *force))
 	}
 
 	store := config.NewStore(*configPath)
@@ -106,6 +120,23 @@ func main() {
 			"(the daemon stopped inside the confirmation window)")
 	}
 
+	// Bring back what a restart loses: the tunnel's rules, the routing rules
+	// and the active node (#47, D-107). After the pending-apply recovery, so
+	// it restores the configuration that is actually in force. Only adapters
+	// that hold such state offer it.
+	if r, ok := adapter.(interface{ Restore() error }); ok {
+		if err := r.Restore(); err != nil {
+			log.Printf("WARNING: could not restore the tunnel and routing: %v", err)
+		}
+	}
+
+	// Start recording the device's vitals before serving. Sampling is not tied
+	// to a connected client: a dashboard opened at 09:00 has to show what the
+	// router was doing at 08:00, and a graph that only records while somebody
+	// watches is flat every time anyone looks (D-13, M2.2).
+	stopSampling := srv.StartSampling()
+	defer stopSampling()
+
 	addr := *listen
 	if addr == "" {
 		addr = doc.Settings.ListenAddr
@@ -114,11 +145,19 @@ func main() {
 		addr = ":8080"
 	}
 
+	// Every request's context derives from this one, and shutting down cancels
+	// it: live streams (SSE) end at once instead of holding Shutdown until its
+	// deadline. Before, procd's 5 s stop timeout ran out first and the daemon
+	// was killed on every restart (D-107).
+	baseCtx, cancelRequests := context.WithCancel(context.Background())
+	defer cancelRequests()
 	httpSrv := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return baseCtx },
 	}
+	httpSrv.RegisterOnShutdown(cancelRequests)
 
 	// Graceful shutdown on SIGINT/SIGTERM.
 	go func() {
@@ -133,10 +172,13 @@ func main() {
 	<-stop
 	log.Println("shutting down…")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// Live streams end when their context is cancelled (above); the timeout
+	// still bounds a handler that does not watch its context. procd sends
+	// SIGKILL 5 s after SIGTERM, so stay well inside that.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := httpSrv.Shutdown(ctx); err != nil {
-		log.Printf("shutdown: %v", err)
+		log.Printf("shutdown (live streams may have been cut): %v", err)
 	}
 }
 
@@ -176,4 +218,20 @@ func setPassword(store *config.Store, pw string) error {
 		return err
 	}
 	return store.Save(doc)
+}
+
+// emergencyRestore runs the emergency command (#38) and returns the exit
+// code: 0 done or nothing to do, 2 a change is waiting for confirmation (the
+// device undoes it by itself), 1 anything else.
+func emergencyRestore(list bool, point string, force bool) int {
+	err := openwrt.EmergencyRestore(openwrt.RestoreOptions{List: list, Point: point, Force: force}, os.Stdout)
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, openwrt.ErrChangePending):
+		return 2
+	default:
+		fmt.Fprintf(os.Stderr, "restore: %v\n", err)
+		return 1
+	}
 }

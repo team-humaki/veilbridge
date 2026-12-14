@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/veilbridge-os/veilbridge/internal/config"
 	"github.com/veilbridge-os/veilbridge/internal/core"
+	"github.com/veilbridge-os/veilbridge/internal/metrics"
 )
 
 // Server wires the core managers (for operations) and the config store (for
@@ -30,13 +33,18 @@ type Server struct {
 	// lives on the server rather than inside a manager because a transaction
 	// spans every manager that writes configuration.
 	apply *core.ApplyCoordinator
+	// history is the in-RAM metrics ring (D-13) and sampler fills it on a
+	// timer, independently of whether any client is connected (M2.2).
+	history *metrics.History
+	sampler *metrics.Sampler
+	// streams counts live SSE connections, so a reloading browser cannot pile
+	// up goroutines on a 256 MB device. See maxStreams in events.go.
+	streams atomic.Int32
 }
 
-// defaultApplyTimeout is how long the panel has to be confirmed before the
-// device undoes the change by itself: long enough for a human to reload the
-// page and see that the connection survived, short enough that a lockout is a
-// pause rather than an evening.
-const defaultApplyTimeout = 90 * time.Second
+// defaultApplyTimeout lives in core (DefaultApplyWindow) since #29: the
+// panel is told the window before applying, so it has one source.
+const defaultApplyTimeout = core.DefaultApplyWindow
 
 // maxApplyTimeout bounds what a client may ask for. An hour-long window is
 // indistinguishable from having no watchdog at all.
@@ -82,6 +90,7 @@ func New(adapter core.Adapter, store *config.Store, opts Options) (*Server, erro
 		}
 	}
 
+	history := metrics.NewHistory()
 	s := &Server{
 		adapter: adapter,
 		store:   store,
@@ -89,6 +98,8 @@ func New(adapter core.Adapter, store *config.Store, opts Options) (*Server, erro
 		api:     humago.NewWithPrefix(mux, "/api/v1", cfg),
 		mux:     mux,
 		apply:   coordinator,
+		history: history,
+		sampler: metrics.NewSampler(adapter.System(), history),
 	}
 	s.register()
 	s.mountUI()
@@ -204,6 +215,18 @@ func (s *Server) register() {
 		OperationID: "applyRoutes", Method: http.MethodPost, Path: "/routes/apply",
 		Summary: "Apply the rule set to the OS", Tags: []string{"routes"}, Middlewares: authed, Security: authSec,
 	}, s.applyRoutes)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "routesStatus", Method: http.MethodGet, Path: "/routes/status",
+		Summary:     "Routing rules with their state on the device",
+		Description: "Every rule with what it does right now: in effect; blocked (its traffic is refused, not sent directly) because the connection is down, none is chosen, its networks do not take these addresses, or the device cannot route into it; overridden by another rule or by the connection's own networks; partly; waiting for DNS filtering (domain rules); saved and not applied yet; or refused when the device cannot answer. The state of a rule in place is where the device's routing sends a device's packet to a few addresses of its network (listed in paths). What is wrong with the routing as a whole is in refusal and error, once.",
+		Tags:        []string{"routes"}, Middlewares: authed, Security: authSec,
+	}, s.routesStatus)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "probeRoute", Method: http.MethodPost, Path: "/routes/probe",
+		Summary:     "Where a device's traffic to an address goes",
+		Description: "The path the device's kernel picks for a packet from the local network to the address (marked the way the rules in place mark it): through the connection, directly, or blocked; the public address it leaves with; and whether the address answered on the port (the attempt is made from the router itself).",
+		Tags:        []string{"routes"}, Middlewares: authed, Security: authSec,
+	}, s.probeRoute)
 
 	// --- apply transaction (M1.3) ---
 	huma.Register(s.api, huma.Operation{
@@ -234,6 +257,14 @@ func (s *Server) register() {
 		Tags:    []string{"system"}, Middlewares: authed, Security: authSec,
 	}, s.getCapabilities)
 
+	// --- live layer (M2.2, D-12/D-13) ---
+	s.registerEvents(authed, authSec)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "getMetrics", Method: http.MethodGet, Path: "/system/metrics",
+		Summary: "CPU/memory/storage history kept in RAM",
+		Tags:    []string{"system"}, Middlewares: authed, Security: authSec,
+	}, s.getMetrics)
+
 	// --- network (M1.5) ---
 	huma.Register(s.api, huma.Operation{
 		OperationID: "listInterfaces", Method: http.MethodGet, Path: "/network/interfaces",
@@ -241,10 +272,103 @@ func (s *Server) register() {
 		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
 	}, s.listInterfaces)
 	huma.Register(s.api, huma.Operation{
+		OperationID: "stageWAN", Method: http.MethodPut, Path: "/network/wan",
+		Summary: "Stage a new uplink configuration (does not apply it)",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.stageWAN)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "stagedChanges", Method: http.MethodGet, Path: "/apply/changes",
+		Summary: "Configuration edits staged but not yet applied",
+		Tags:    []string{"apply"}, Middlewares: authed, Security: authSec,
+	}, s.stagedChanges)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "discardStaged", Method: http.MethodDelete, Path: "/apply/changes",
+		Summary: "Throw away the staged draft without touching the device",
+		Tags:    []string{"apply"}, DefaultStatus: http.StatusNoContent,
+		Middlewares: authed, Security: authSec,
+	}, s.discardStaged)
+	huma.Register(s.api, huma.Operation{
 		OperationID: "getWAN", Method: http.MethodGet, Path: "/network/wan",
 		Summary: "The uplink, and which rule identified it",
 		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
 	}, s.getWAN)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "getLAN", Method: http.MethodGet, Path: "/network/lan",
+		Summary: "The local network, its address handout and its clients",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.getLAN)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "getFirewall", Method: http.MethodGet, Path: "/firewall",
+		Summary: "Zones, what they allow, forwarded ports and traffic rules",
+		Tags:    []string{"firewall"}, Middlewares: authed, Security: authSec,
+	}, s.getFirewall)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "stagePortForward", Method: http.MethodPut, Path: "/firewall/port-forwards",
+		Summary: "Stage a port forward, new or edited (does not apply it)",
+		Tags:    []string{"firewall"}, Middlewares: authed, Security: authSec,
+	}, s.stagePortForward)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "removePortForward", Method: http.MethodDelete,
+		Path:    "/firewall/port-forwards/{id}",
+		Summary: "Stage the removal of a port forward (does not apply it)",
+		Tags:    []string{"firewall"}, Middlewares: authed, Security: authSec,
+	}, s.removePortForward)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "stageFirewallRule", Method: http.MethodPut, Path: "/firewall/rules",
+		Summary: "Stage a traffic rule of the owner's, new or edited (does not apply it)",
+		Tags:    []string{"firewall"}, Middlewares: authed, Security: authSec,
+	}, s.stageFirewallRule)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "removeFirewallRule", Method: http.MethodDelete,
+		Path:    "/firewall/rules/{id}",
+		Summary: "Stage the removal of a traffic rule of the owner's (does not apply it)",
+		Tags:    []string{"firewall"}, Middlewares: authed, Security: authSec,
+	}, s.removeFirewallRule)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "moveFirewallRule", Method: http.MethodPost,
+		Path:    "/firewall/rules/{id}/move",
+		Summary: "Stage moving a traffic rule of the owner's in the list (does not apply it)",
+		Tags:    []string{"firewall"}, Middlewares: authed, Security: authSec,
+	}, s.moveFirewallRule)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "stageLAN", Method: http.MethodPut, Path: "/network/lan",
+		Summary: "Stage this router's own address on the local network (does not apply it)",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.stageLAN)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "stageHandout", Method: http.MethodPut, Path: "/network/lan/handout",
+		Summary: "Stage the address handout (does not apply it)",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.stageHandout)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "stageReservation", Method: http.MethodPut, Path: "/network/lan/reservations",
+		Summary: "Stage an address reserved for one device (does not apply it)",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.stageReservation)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "removeReservation", Method: http.MethodDelete,
+		Path:    "/network/lan/reservations/{id}",
+		Summary: "Stage the removal of a reserved address (does not apply it)",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.removeReservation)
+	s.registerDevices(authed, authSec)
+	s.registerWiFi(authed, authSec)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "getStaticRoutes", Method: http.MethodGet, Path: "/network/routes",
+		Summary: "Static routes, each with whether the kernel is using it, and the connections a route can use",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.getStaticRoutes)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "stageStaticRoute", Method: http.MethodPut, Path: "/network/routes",
+		Summary: "Stage an IPv4 static route, new or edited (does not apply it)",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.stageStaticRoute)
+	huma.Register(s.api, huma.Operation{
+		OperationID: "removeStaticRoute", Method: http.MethodDelete,
+		Path:    "/network/routes/{id}",
+		Summary: "Stage the removal of a static route (does not apply it)",
+		Tags:    []string{"network"}, Middlewares: authed, Security: authSec,
+	}, s.removeStaticRoute)
 
 	// --- system ---
 	huma.Register(s.api, huma.Operation{
@@ -552,6 +676,405 @@ func (s *Server) getWAN(ctx context.Context, _ *struct{}) (*WANOutput, error) {
 		return nil, huma.Error502BadGateway("wan", err)
 	}
 	return &WANOutput{Body: wan}, nil
+}
+
+// writer returns the adapter's network writer, if this platform has one.
+// Writing is an optional capability of the adapter, asked for rather than
+// required: an adapter that cannot change configuration must be able to say
+// so instead of panicking at the first PUT.
+// getLAN answers the local-network screen. Reading the local network is an
+// optional capability of an adapter: a platform that cannot answer says so
+// with 501 rather than pretending the device has no LAN, because "no local
+// network here" is a fact about hardware and must not be faked by software
+// that simply has not been written (D-20).
+func (s *Server) getLAN(_ context.Context, _ *struct{}) (*LANOutput, error) {
+	reader, ok := s.adapter.Network().(core.LANReader)
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot read the local network")
+	}
+	lan, err := reader.LANInfo()
+	switch {
+	case errors.Is(err, core.ErrNoLAN):
+		// 404, not 500: the device answered, and the answer is "there is no
+		// local network on this box".
+		return nil, huma.Error404NotFound("no lan interface", err)
+	case errors.Is(err, core.ErrNotImplemented):
+		return nil, huma.Error501NotImplemented("lan", err)
+	case err != nil:
+		return nil, huma.Error502BadGateway("lan", err)
+	}
+	return &LANOutput{Body: lan}, nil
+}
+
+// getFirewall answers the firewall screen. Like the local network it is an
+// optional capability of the adapter: 501 says "this build cannot read it",
+// which must not look like a device without a firewall.
+func (s *Server) getFirewall(_ context.Context, _ *struct{}) (*FirewallOutput, error) {
+	reader, ok := s.adapter.Network().(core.FirewallReader)
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot read the firewall")
+	}
+	fw, err := reader.FirewallInfo()
+	switch {
+	case errors.Is(err, core.ErrNotImplemented):
+		return nil, huma.Error501NotImplemented("firewall", err)
+	case err != nil:
+		return nil, huma.Error502BadGateway("firewall", err)
+	}
+	return &FirewallOutput{Body: fw}, nil
+}
+
+func (s *Server) firewallWriter() (core.FirewallWriter, bool) {
+	w, ok := s.adapter.Network().(core.FirewallWriter)
+	return w, ok
+}
+
+func (s *Server) stagePortForward(_ context.Context, in *StagePortForwardInput) (*ChangesOutput, error) {
+	w, ok := s.firewallWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the firewall")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.StagePortForward(in.Body) })
+	return stagedOr("staging a port forward", changes, err)
+}
+
+func (s *Server) removePortForward(_ context.Context, in *RemovePortForwardInput) (*ChangesOutput, error) {
+	w, ok := s.firewallWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the firewall")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.RemovePortForward(in.ID) })
+	return stagedOr("removing a port forward", changes, err)
+}
+
+func (s *Server) stageFirewallRule(_ context.Context, in *StageFirewallRuleInput) (*ChangesOutput, error) {
+	w, ok := s.firewallWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the firewall")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.StageRule(in.Body) })
+	return stagedOr("staging a firewall rule", changes, err)
+}
+
+func (s *Server) removeFirewallRule(_ context.Context, in *RemoveFirewallRuleInput) (*ChangesOutput, error) {
+	w, ok := s.firewallWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the firewall")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.RemoveRule(in.ID) })
+	return stagedOr("removing a firewall rule", changes, err)
+}
+
+func (s *Server) moveFirewallRule(_ context.Context, in *MoveFirewallRuleInput) (*ChangesOutput, error) {
+	w, ok := s.firewallWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the firewall")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.MoveRule(in.ID, in.Body.Before) })
+	return stagedOr("moving a firewall rule", changes, err)
+}
+
+// getStaticRoutes answers the routes screen (#37). Optional like the firewall:
+// 501 says "this build cannot read routes", not "there are none".
+func (s *Server) getStaticRoutes(_ context.Context, _ *struct{}) (*StaticRoutesOutput, error) {
+	reader, ok := s.adapter.Network().(core.RouteReader)
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot read static routes")
+	}
+	st, err := reader.StaticRoutes()
+	switch {
+	case errors.Is(err, core.ErrNotImplemented):
+		return nil, huma.Error501NotImplemented("static routes", err)
+	case err != nil:
+		return nil, huma.Error502BadGateway("static routes", err)
+	}
+	return &StaticRoutesOutput{Body: st}, nil
+}
+
+func (s *Server) stageStaticRoute(_ context.Context, in *StageStaticRouteInput) (*ChangesOutput, error) {
+	w, ok := s.adapter.Network().(core.RouteWriter)
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change static routes")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.StageStaticRoute(in.Body) })
+	return stagedOr("staging a static route", changes, err)
+}
+
+func (s *Server) removeStaticRoute(_ context.Context, in *RemoveStaticRouteInput) (*ChangesOutput, error) {
+	w, ok := s.adapter.Network().(core.RouteWriter)
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change static routes")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.RemoveStaticRoute(in.ID) })
+	return stagedOr("removing a static route", changes, err)
+}
+
+// lanWriter is the local-network half of the writer. Like LANReader it is an
+// optional capability of the adapter, asked for by type assertion.
+func (s *Server) lanWriter() (core.LANWriter, bool) {
+	w, ok := s.adapter.Network().(core.LANWriter)
+	return w, ok
+}
+
+// stagedOr maps a staging result onto the answers the panel reacts to. A
+// rejected value is the caller's mistake and its reason has to land where the
+// client reads it (`detail`), or the operator is told "staging failed" and
+// nothing about which field was wrong.
+func stagedOr(what string, changes []core.ConfigChange, err error) (*ChangesOutput, error) {
+	switch {
+	case errors.Is(err, core.ErrNotImplemented):
+		return nil, huma.Error501NotImplemented(what, err)
+	case errors.Is(err, core.ErrNoLAN):
+		return nil, huma.Error404NotFound("no lan interface", err)
+	case err != nil:
+		return nil, refusal(err)
+	}
+	return changesOutput(changes), nil
+}
+
+// lockedStage runs one staging under the apply coordinator's lock, so it can
+// neither interleave with an apply nor with another staging (review of #58: a
+// firewall edit failing next to a guest network's staging reverted the whole
+// firewall draft and left the guest network without its zone). For the same
+// reason it refuses while a guest network waits in the draft: the writers
+// still drop a whole file's draft when their own edit fails, and the guest
+// network would be left without its firewall half for the next apply.
+func (s *Server) lockedStage(fn func() ([]core.ConfigChange, error)) ([]core.ConfigChange, error) {
+	var changes []core.ConfigChange
+	err := s.apply.Exclusive(func() (err error) {
+		if nw, ok := s.writer(); ok {
+			staged, err := nw.StagedChanges()
+			switch {
+			case err != nil && !errors.Is(err, core.ErrNotImplemented):
+				// Unknown is not "no guest network pending" (review of #58).
+				return fmt.Errorf("%w: %w", errDraftUnreadable, err)
+			case guestDraftPending(staged):
+				return errGuestDraftPending
+			}
+		}
+		changes, err = fn()
+		return err
+	})
+	return changes, err
+}
+
+// errGuestDraftPending: a guest network waits in the draft (see lockedStage).
+var errGuestDraftPending = errors.New("a guest network waits in the draft: apply or discard it first")
+
+func guestDraftPending(staged []core.ConfigChange) bool {
+	for _, c := range staged {
+		if c.LabelKey == guestLabelKey {
+			return true
+		}
+	}
+	return false
+}
+
+// guestLabelKey is the one apply-bar row of the guest network (#58).
+const guestLabelKey = "wireless.guest.section"
+
+// refuseWhileApplying keeps a second draft off a live transaction: the
+// operator would otherwise confirm two edits having reviewed one, and the
+// snapshot would roll both back.
+func (s *Server) refuseWhileApplying() error {
+	if st := s.apply.State(); st.Phase == core.PhaseAwaitingConfirm {
+		return huma.Error409Conflict("a change is already waiting for confirmation")
+	}
+	return nil
+}
+
+func (s *Server) stageLAN(_ context.Context, in *StageLANInput) (*ChangesOutput, error) {
+	w, ok := s.lanWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the local network")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.StageLAN(in.Body) })
+	return stagedOr("staging the local network", changes, err)
+}
+
+func (s *Server) stageHandout(_ context.Context, in *StageHandoutInput) (*ChangesOutput, error) {
+	w, ok := s.lanWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the address handout")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.StageHandout(in.Body) })
+	return stagedOr("staging the address handout", changes, err)
+}
+
+func (s *Server) stageReservation(_ context.Context, in *StageReservationInput) (*ChangesOutput, error) {
+	w, ok := s.lanWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot reserve addresses")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.StageReservation(in.Body) })
+	return stagedOr("staging a reserved address", changes, err)
+}
+
+func (s *Server) removeReservation(_ context.Context, in *RemoveReservationInput) (*ChangesOutput, error) {
+	w, ok := s.lanWriter()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot reserve addresses")
+	}
+	if err := s.refuseWhileApplying(); err != nil {
+		return nil, err
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.RemoveReservation(in.ID) })
+	return stagedOr("staging the removal of a reserved address", changes, err)
+}
+
+func (s *Server) writer() (core.NetworkWriter, bool) {
+	w, ok := s.adapter.Network().(core.NetworkWriter)
+	return w, ok
+}
+
+func (s *Server) stageWAN(_ context.Context, in *StageWANInput) (*ChangesOutput, error) {
+	w, ok := s.writer()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the uplink")
+	}
+	// A change may not be staged on top of one that is already live and
+	// waiting to be confirmed: the operator would then confirm two edits
+	// having reviewed one, and the snapshot would roll back both.
+	if st := s.apply.State(); st.Phase == core.PhaseAwaitingConfirm {
+		return nil, huma.Error409Conflict("a change is already waiting for confirmation")
+	}
+	changes, err := s.lockedStage(func() ([]core.ConfigChange, error) { return w.StageWAN(in.Body) })
+	if err != nil {
+		if errors.Is(err, core.ErrNotImplemented) {
+			return nil, huma.Error501NotImplemented("staging", err)
+		}
+		// A rejected value is the caller's mistake, and the message has to
+		// name it where the panel actually reads it: clients show `detail`,
+		// so burying the reason in the errors array means the operator is
+		// told "stage uplink" and nothing else.
+		return nil, refusal(err)
+	}
+	return changesOutput(changes), nil
+}
+
+func (s *Server) stagedChanges(_ context.Context, _ *struct{}) (*ChangesOutput, error) {
+	w, ok := s.writer()
+	if !ok {
+		return changesOutput(nil), nil
+	}
+	changes, err := w.StagedChanges()
+	if err != nil {
+		if errors.Is(err, core.ErrNotImplemented) {
+			return changesOutput(nil), nil
+		}
+		return nil, huma.Error502BadGateway("staged changes", err)
+	}
+	return changesOutput(changes), nil
+}
+
+func (s *Server) discardStaged(_ context.Context, _ *struct{}) (*struct{}, error) {
+	w, ok := s.writer()
+	if !ok {
+		return nil, huma.Error501NotImplemented("this platform cannot change the uplink")
+	}
+	if err := s.apply.Exclusive(w.DiscardStaged); err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return nil, huma.Error502BadGateway("discard draft", err)
+	}
+	return nil, nil
+}
+
+// reasonFor turns an adapter error into a sentence for the panel. The adapter
+// prefixes its errors with its own package name, which is useful in a log and
+// noise in a dialog.
+// refusal answers a rejected value with 400. When the device said which field
+// it was about, that goes into the standard `errors[].location` as
+// `body.<field>`, so a screen places the refusal next to its input without
+// reading the sentence (#28); the sentence stays in `detail` for people.
+func refusal(err error) error {
+	if errors.Is(err, errGuestDraftPending) {
+		return huma.Error409Conflict(err.Error())
+	}
+	if errors.Is(err, errDraftUnreadable) {
+		return huma.Error502BadGateway("the draft could not be read", err)
+	}
+	reason := reasonFor(err)
+	var fe *core.FieldError
+	if errors.As(err, &fe) {
+		return huma.Error400BadRequest(reason, &huma.ErrorDetail{
+			Message:  reason,
+			Location: "body." + fe.Field,
+		})
+	}
+	return huma.Error400BadRequest(reason)
+}
+
+func reasonFor(err error) string {
+	return strings.TrimPrefix(err.Error(), "openwrt: ")
+}
+
+func changesOutput(changes []core.ConfigChange) *ChangesOutput {
+	out := &ChangesOutput{}
+	// [] and not null: the apply bar iterates this to decide whether it has
+	// anything to show.
+	out.Body.Changes = changes
+	if out.Body.Changes == nil {
+		out.Body.Changes = []core.ConfigChange{}
+	}
+	for _, c := range changes {
+		if c.Dangerous {
+			out.Body.Dangerous = true
+		}
+	}
+	return out
+}
+
+func (s *Server) routesStatus(ctx context.Context, _ *struct{}) (*RulesStatusOutput, error) {
+	st, err := s.adapter.Routing().Status()
+	if err != nil {
+		return nil, huma.Error500InternalServerError("routing status", err)
+	}
+	return &RulesStatusOutput{Body: st}, nil
+}
+
+func (s *Server) probeRoute(ctx context.Context, in *RouteProbeInput) (*RouteProbeOutput, error) {
+	p, err := s.adapter.Routing().Probe(in.Body.Target, in.Body.Port)
+	var fe *core.FieldError
+	switch {
+	case errors.Is(err, core.ErrNotImplemented):
+		return nil, huma.Error501NotImplemented("probe route", err)
+	case errors.As(err, &fe):
+		// The address or port typed in: answered at its field (#28).
+		return nil, refusal(err)
+	case err != nil:
+		// The device could not look the path up: not the request's fault.
+		return nil, huma.Error502BadGateway("probe route", err)
+	}
+	return &RouteProbeOutput{Body: p}, nil
 }
 
 func (s *Server) probePath(ctx context.Context, in *ProbeInput) (*ProbeOutput, error) {

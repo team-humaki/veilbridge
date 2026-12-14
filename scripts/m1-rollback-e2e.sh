@@ -21,14 +21,14 @@
 #      OOM, watchdog). Recovery then has to come from the on-disk journal at
 #      the next start, not from a timer in a process that no longer exists.
 #
-# Staging is done over ssh with `uci set`, because no manager writes network
-# configuration yet (that is M1.5). When it does, replace the staging step with
-# the product API and keep everything else: the observation is the valuable
-# part, not the way the break is made.
+# Staging goes through the product API (PUT /network/wan, M3.1), so the break
+# travels the same path an operator's click takes. ssh is still used, but only
+# to observe the device and to schedule the kill in scenario B — never to make
+# or repair the change under test.
 #
 # Usage:
-#   VB_SSH=root@192.168.10.116 VB_PANEL=192.168.10.116:8080 \
-#   VB_PASSWORD=vbtest123 VB_BREAK_IFACE=lanwan scripts/m1-rollback-e2e.sh
+#   VB_SSH=root@192.0.2.10 VB_PANEL=192.0.2.10:8080 \
+#   VB_PASSWORD='<admin-password>' VB_BREAK_IFACE=lanwan scripts/m1-rollback-e2e.sh
 #
 # Environment:
 #   VB_SSH          user@host for staging the break            (required)
@@ -46,6 +46,9 @@
 #                   break: the daemon still dies with the link down, which is
 #                   the property under test.
 #   VB_KILL_DELAY   seconds before the scheduled kill fires    (default: 25)
+#   VB_OUTSIDE      address the target must reach after a revert (default:
+#                   1.1.1.1). Skipped with a note if it was not reachable
+#                   before the break either — an offline lab is not a failure.
 #
 # Exit code 0 only if every assertion held. Anything else means M1 is not done.
 set -uo pipefail
@@ -58,6 +61,7 @@ WINDOW="${VB_WINDOW:-60}"
 SCENARIO="${VB_SCENARIO:-both}"
 RESCUE_SSH="${VB_RESCUE_SSH:-}"
 KILL_DELAY="${VB_KILL_DELAY:-25}"
+OUTSIDE="${VB_OUTSIDE:-1.1.1.1}"
 # Scenario B's window. Short on purpose: it is the cost of a failed kill, paid
 # in lockout time. It only has to outlast the observation budget below.
 WINDOW_B="${VB_WINDOW_B:-180}"
@@ -158,32 +162,65 @@ STAGED=$(on_target "uci changes" | wc -l | tr -d ' ')
 [ "$STAGED" = "0" ] || { bad "the target already has $STAGED staged uci changes — clean them first"; exit 1; }
 ok "no staged uci changes on the target"
 
+# The configuration coming back byte for byte is not the same as the device
+# working again (#39). On the reference router the kernel once had no default
+# route while netifd still listed one — the configuration was fine and the
+# router could not reach anything. So the gate also records what is LIVE: the
+# default route (only `via` and `dev`, which a DHCP renewal does not change)
+# and whether an outside address answers.
+route_now() {
+	on_target "ip -4 route show default" 2>/dev/null |
+		awk '{ for (i = 1; i <= NF; i++) if ($i == "via" || $i == "dev") printf "%s %s ", $i, $(i + 1); print "" }' |
+		sed 's/ *$//' | sort
+}
+outside_ok() { on_target "ping -c 1 -W 3 $OUTSIDE" >/dev/null 2>&1; }
+
+ROUTE_BEFORE=$(route_now)
+[ -n "$ROUTE_BEFORE" ] || {
+	bad "the target has no default route before the break — the gate could not tell a broken revert from this"
+	exit 1
+}
+ok "default route before the break: $ROUTE_BEFORE"
+if outside_ok; then
+	OUTSIDE_BEFORE=1
+	ok "the target reaches $OUTSIDE"
+else
+	OUTSIDE_BEFORE=0
+	info "the target does not reach $OUTSIDE even now; that check is skipped"
+fi
+
 # --- helpers shared by both scenarios -------------------------------------
 
 stage_break() {
-	# Staged only: `uci set` writes to /tmp/.uci and changes nothing until the
-	# daemon commits it inside the transaction. That is exactly the boundary
-	# the apply model assumes.
-	if ! on_target "uci set network.$BREAK_IFACE.proto='static'; \
-	           uci set network.$BREAK_IFACE.ipaddr='$BREAK_ADDR'; \
-	           uci set network.$BREAK_IFACE.netmask='255.255.255.0'; \
-	           uci -q delete network.$BREAK_IFACE.gateway || true" >/dev/null; then
-		bad "staging the break over ssh failed"
-		# Half-staged changes would fail the next run's preflight and, worse,
-		# would be committed by whoever runs `uci commit` next.
-		on_target "uci revert network" >/dev/null 2>&1
+	# Staged through the product's own API (M3.1): PUT /network/wan writes to
+	# the uci staging area and commits nothing, so the break travels the exact
+	# path an operator's click takes. Until M3 there was no manager that could
+	# write, and this was done over ssh with `uci set` — a gate that proved the
+	# transaction but skipped the code a person actually uses.
+	local resp
+	resp=$(api PUT /network/wan "{\"interface\":\"$BREAK_IFACE\",\"proto\":\"static\",\
+\"address\":\"$BREAK_ADDR\",\"netmask\":\"255.255.255.0\"}" 2>/dev/null)
+	case "$resp" in
+	*'"dangerous":true'*) ;;
+	*)
+		bad "staging the break through the API failed: ${resp:-no answer}"
+		# A half-written draft would be committed by whoever applies next.
+		api DELETE /apply/changes >/dev/null 2>&1
 		return 1
-	fi
-	# Verify it landed. Staging that silently did nothing turns the whole run
-	# into an apply of an empty change set, which of course "recovers".
+		;;
+	esac
+
+	# Verify it landed on the device. An API that answered 200 while staging
+	# nothing would turn the whole run into an apply of an empty change set —
+	# which "recovers" perfectly and proves nothing.
 	local n
 	n=$(on_target "uci changes network" | wc -l | tr -d ' ')
 	if [ "${n:-0}" -lt 1 ]; then
-		bad "uci staged nothing - there is no break to test"
-		on_target "uci revert network" >/dev/null 2>&1
+		bad "the API reported a staged change the device does not have"
+		api DELETE /apply/changes >/dev/null 2>&1
 		return 1
 	fi
-	ok "staged: network.$BREAK_IFACE -> static $BREAK_ADDR ($n staged lines, not committed)"
+	ok "staged via the product API: network.$BREAK_IFACE -> static $BREAK_ADDR ($n lines, not committed)"
 }
 
 # daemon_pid echoes the pid of the running daemon, and fails if the answer is
@@ -221,6 +258,30 @@ assert_restored() {
 		ok "no staged changes left behind"
 	else
 		bad "$staged staged uci changes survived the revert — the next commit would re-apply the break"
+	fi
+
+	# netifd restores the route after the configuration, and on DHCP only once
+	# a lease is back: give it the time a person would.
+	local route="" waited=0
+	while [ "$waited" -lt 30 ]; do
+		route=$(route_now)
+		[ "$route" = "$ROUTE_BEFORE" ] && break
+		sleep 2
+		waited=$((waited + 2))
+	done
+	if [ "$route" = "$ROUTE_BEFORE" ]; then
+		ok "the default route is back ($route)"
+	else
+		bad "the default route did NOT come back — the configuration is restored and the device still cannot route"
+		info "before: $ROUTE_BEFORE"
+		info "now:    ${route:-none}"
+	fi
+	if [ "$OUTSIDE_BEFORE" = "1" ]; then
+		if outside_ok; then
+			ok "the target reaches $OUTSIDE again"
+		else
+			bad "the target no longer reaches $OUTSIDE after the revert"
+		fi
 	fi
 }
 

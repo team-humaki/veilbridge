@@ -4,18 +4,23 @@
  */
 
 // Package awgnetstack is a VENDORED copy of amneziawg-go's tun/netstack package
-// (v1.0.4), MIT-licensed, kept verbatim except for ONE patch documented below.
+// (v1.0.4), MIT-licensed, kept verbatim except for the TWO patches documented below.
 //
 // Why vendored: amneziawg-go pins gVisor ~2025-06 where PacketBuffer.IsNil()
 // still exists, but that gVisor snapshot has a package-name inconsistency
 // (bridge_test vs stack_test) that breaks `go build`. The newer gVisor `go`
 // branch fixes that but removed IsNil(). We use the newer gVisor and apply the
-// one-line fix amneziawg upstream hasn't yet. See the architecture notes in CONTRIBUTING.md and
+// fixes amneziawg upstream hasn't yet. See the architecture notes in CONTRIBUTING.md and
 // docs/embedding-notes.md.
 //
-// THE PATCH (one line, in WriteNotify): pkt.IsNil() -> pkt == nil.
+// THE PATCHES (one line each):
+//   - in WriteNotify: pkt.IsNil() -> pkt == nil;
+//   - in CreateNetTUN: tcpip.AddrFromSlice(ip.AsSlice()).WithPrefix() ->
+//     netip.PrefixFrom(ip, ip.BitLen()), since gVisor ~2026-12 made
+//     tcpip.Address a netip.Addr and AddressWithPrefix a netip.Prefix.
+//
 // Re-derive when bumping amneziawg-go: diff this file against the upstream
-// tun/netstack/tun.go; only that one line should differ.
+// tun/netstack/tun.go; only those two lines should differ.
 package awgnetstack
 
 import (
@@ -97,7 +102,7 @@ func CreateNetTUN(localAddresses, dnsServers []netip.Addr, mtu int) (tun.Device,
 		}
 		protoAddr := tcpip.ProtocolAddress{
 			Protocol:          protoNumber,
-			AddressWithPrefix: tcpip.AddrFromSlice(ip.AsSlice()).WithPrefix(),
+			AddressWithPrefix: netip.PrefixFrom(ip, ip.BitLen()), // PATCH: upstream uses tcpip.AddrFromSlice(ip.AsSlice()).WithPrefix(); the address types are netip's in newer gVisor.
 		}
 		tcpipErr := dev.stack.AddProtocolAddress(1, protoAddr, stack.AddressProperties{})
 		if tcpipErr != nil {

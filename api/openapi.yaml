@@ -4,6 +4,79 @@
 # CI regenerates this and fails on drift (git diff --exit-code).
 components:
   schemas:
+    AccessConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/AccessConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        password:
+          type: string
+        security:
+          enum:
+            - wpa2
+            - wpa2-wpa3
+            - ""
+          type: string
+        ssid:
+          type: string
+      required:
+        - ssid
+      type: object
+    AccessOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/AccessOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        changes:
+          items:
+            $ref: "#/components/schemas/ConfigChange"
+          type:
+            - array
+            - "null"
+      required:
+        - changes
+      type: object
+    AddressHandout:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        first:
+          type: string
+        last:
+          type: string
+        leaseSeconds:
+          format: int64
+          type: integer
+      required:
+        - enabled
+      type: object
+    AddressLease:
+      additionalProperties: false
+      properties:
+        expiresSec:
+          format: int64
+          type: integer
+        hostname:
+          type: string
+        ip:
+          type: string
+        mac:
+          type: string
+      required:
+        - mac
+        - ip
+      type: object
     ApplyConfirmInputBody:
       additionalProperties: false
       properties:
@@ -19,6 +92,14 @@ components:
           type: string
       required:
         - token
+      type: object
+    ApplyEvent:
+      additionalProperties: false
+      properties:
+        state:
+          $ref: "#/components/schemas/ApplyState"
+      required:
+        - state
       type: object
     ApplyOutputBody:
       additionalProperties: false
@@ -58,8 +139,12 @@ components:
           type: string
         token:
           type: string
+        window_seconds:
+          format: int64
+          type: integer
       required:
         - phase
+        - window_seconds
       type: object
     ApplyTxInputBody:
       additionalProperties: false
@@ -83,10 +168,208 @@ components:
       properties:
         available:
           type: boolean
+        detail:
+          type: string
         reason:
           type: string
       required:
         - available
+      type: object
+    ChangesOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/ChangesOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        changes:
+          items:
+            $ref: "#/components/schemas/ConfigChange"
+          type:
+            - array
+            - "null"
+        dangerous:
+          type: boolean
+      required:
+        - changes
+        - dangerous
+      type: object
+    ConfigChange:
+      additionalProperties: false
+      properties:
+        dangerous:
+          type: boolean
+        detail:
+          type: string
+        from:
+          type: string
+        label:
+          type: string
+        labelKey:
+          description: Stable key of the label, for translating it in the UI (e.g. network.uplink.proto). The set of keys is fixed by the device; empty when there are no words for this setting yet and label is all there is.
+          type: string
+        subject:
+          description: "Which entry the row is about when the setting belongs to one of several (a rule, a port forward, a reserved address): its name, or a description of it. Empty for a setting that exists once, and for a row that adds or removes a whole entry, whose value already describes it."
+          type: string
+        to:
+          type: string
+      required:
+        - label
+        - from
+        - to
+        - dangerous
+      type: object
+    Device:
+      additionalProperties: false
+      properties:
+        here:
+          description: The panel is being used from this device
+          type: boolean
+        internet:
+          description: "Whether the router lets this device through to the internet: always, never (a block wins over a schedule), or by a schedule; includes a staged change that is not applied yet"
+          enum:
+            - allowed
+            - blocked
+            - scheduled
+          type: string
+        ips:
+          description: Addresses the router knows for the device (the last known ones if it is not online); IPv4 first, then IPv6, no link-local
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        lastSeenSec:
+          description: Seconds since the router last heard a device that is not online; absent if not heard since the panel started watching
+          format: int64
+          type: integer
+        link:
+          $ref: "#/components/schemas/DeviceLink"
+        mac:
+          description: Hardware address, lower case; the key of the device (D-85)
+          type: string
+        name:
+          description: Name given in the panel; kept in the panel's settings, not published in DNS
+          type: string
+        new:
+          description: Not named and not marked as known yet
+          type: boolean
+        offBySchedule:
+          description: By the router's clock, the schedule keeps the device off the internet right now
+          type: boolean
+        online:
+          description: "Connected now: associated with an access point, or heard on the cable recently"
+          type: boolean
+        privateAddress:
+          description: The device uses a private (randomised) hardware address and may change it
+          type: boolean
+        reportedName:
+          description: What the device called itself when it asked for an address
+          type: string
+        reservedIp:
+          description: Address reserved for this device on the local network
+          type: string
+        rxBytes:
+          description: Bytes the device received through the router since counting started (see traffic)
+          format: int64
+          type: integer
+        schedule:
+          $ref: "#/components/schemas/InternetSchedule"
+          description: When the router keeps this device off the internet
+        scheduleChangeAt:
+          description: Router's local time (HH:MM) at which the schedule next turns the internet off or back on
+          type: string
+        txBytes:
+          description: Bytes the device sent through the router since counting started (see traffic)
+          format: int64
+          type: integer
+      required:
+        - mac
+        - ips
+        - privateAddress
+        - new
+        - online
+        - link
+        - internet
+      type: object
+    DeviceInternetInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/DeviceInternetInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        allowed:
+          description: false turns the device's internet off, true turns it back on
+          type: boolean
+      required:
+        - allowed
+      type: object
+    DeviceLink:
+      additionalProperties: false
+      properties:
+        band:
+          description: Wi-Fi band in GHz, while associated
+          enum:
+            - "2.4"
+            - "5"
+            - "6"
+          type: string
+        kind:
+          description: How the device reaches the router
+          enum:
+            - cable
+            - wifi
+            - unknown
+          type: string
+        signalDbm:
+          description: Signal the access point hears from the device, while associated
+          format: int64
+          type: integer
+      required:
+        - kind
+      type: object
+    DeviceList:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/DeviceList.json
+          format: uri
+          readOnly: true
+          type: string
+        clock:
+          $ref: "#/components/schemas/RouterClock"
+        devices:
+          items:
+            $ref: "#/components/schemas/Device"
+          type:
+            - array
+            - "null"
+        internetControl:
+          description: This router can turn internet off for a device, now or by a schedule
+          type: boolean
+        traffic:
+          $ref: "#/components/schemas/TrafficCounting"
+        wakeControl:
+          description: This router can wake a sleeping device on a cable (Wake-on-LAN)
+          type: boolean
+        watchingSec:
+          description: How long the panel has been watching the network; last-seen times cannot go further back
+          format: int64
+          type: integer
+      required:
+        - devices
+        - watchingSec
+        - internetControl
+        - wakeControl
       type: object
     DiagnosticsOutputBody:
       additionalProperties: false
@@ -117,6 +400,17 @@ components:
           type: string
         value:
           description: The value at the given location
+      type: object
+    ErrorEvent:
+      additionalProperties: false
+      properties:
+        detail:
+          type: string
+        topic:
+          type: string
+      required:
+        - topic
+        - detail
       type: object
     ErrorModel:
       additionalProperties: false
@@ -165,6 +459,222 @@ components:
           format: uri
           type: string
       type: object
+    FirewallRule:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        enabled:
+          type: boolean
+        family:
+          type: string
+        from:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        ports:
+          type: string
+        protocols:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        system:
+          type: boolean
+        to:
+          type: string
+        unsupported:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - enabled
+        - system
+        - protocols
+        - action
+        - unsupported
+      type: object
+    FirewallRuleConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/FirewallRuleConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        action:
+          description: accept, reject (the sender is told) or drop (silently)
+          type: string
+        before:
+          description: "For a new rule: the rule (id from GET /firewall) to place it in front of; empty puts it last. The first matching rule wins."
+          type: string
+        enabled:
+          type: boolean
+        family:
+          description: ipv4 or ipv6 to limit the rule to one; empty for both
+          type: string
+        from:
+          description: Zone the traffic comes from, as reported by GET /firewall, or * for any
+          type: string
+        id:
+          description: Rule to edit, as reported by GET /firewall; empty adds a new one
+          type: string
+        name:
+          maxLength: 64
+          type: string
+        ports:
+          description: "Destination ports for TCP/UDP: one, first-last, or several separated by spaces or commas; empty for any"
+          type: string
+        protocols:
+          items:
+            type: string
+          maxItems: 3
+          minItems: 1
+          type:
+            - array
+            - "null"
+        to:
+          description: Zone the traffic goes to; empty for the router itself, * for any zone
+          type: string
+      required:
+        - enabled
+        - from
+        - protocols
+        - action
+      type: object
+    FirewallStatus:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/FirewallStatus.json
+          format: uri
+          readOnly: true
+          type: string
+        forwardings:
+          items:
+            $ref: "#/components/schemas/ZoneForwarding"
+          type:
+            - array
+            - "null"
+        portForwards:
+          items:
+            $ref: "#/components/schemas/PortForward"
+          type:
+            - array
+            - "null"
+        rules:
+          items:
+            $ref: "#/components/schemas/FirewallRule"
+          type:
+            - array
+            - "null"
+        zones:
+          items:
+            $ref: "#/components/schemas/FirewallZone"
+          type:
+            - array
+            - "null"
+      required:
+        - zones
+        - forwardings
+        - portForwards
+        - rules
+      type: object
+    FirewallZone:
+      additionalProperties: false
+      properties:
+        forward:
+          type: string
+        input:
+          type: string
+        live:
+          type: boolean
+        masquerade:
+          type: boolean
+        name:
+          type: string
+        networks:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        output:
+          type: string
+        role:
+          type: string
+      required:
+        - name
+        - networks
+        - live
+        - input
+        - output
+        - forward
+        - masquerade
+      type: object
+    GuestConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/GuestConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        password:
+          type: string
+        radios:
+          description: Radio ids from GET /wifi; none means every radio
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        security:
+          enum:
+            - wpa2
+            - wpa2-wpa3
+            - ""
+          type: string
+        ssid:
+          type: string
+      required:
+        - ssid
+        - password
+      type: object
+    HandoutConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/HandoutConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          type: boolean
+        first:
+          type: string
+        last:
+          type: string
+        leaseSeconds:
+          format: int64
+          type: integer
+      required:
+        - enabled
+      type: object
     ImportInputBody:
       additionalProperties: false
       properties:
@@ -189,6 +699,84 @@ components:
           type: string
       required:
         - kind
+      type: object
+    InternetSchedule:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/InternetSchedule.json
+          format: uri
+          readOnly: true
+          type: string
+        days:
+          description: "Days the window starts on: mon, tue, wed, thu, fri, sat, sun"
+          items:
+            type: string
+          maxItems: 7
+          minItems: 1
+          type:
+            - array
+            - "null"
+        from:
+          description: Start of the window, the router's local time, HH:MM
+          type: string
+        to:
+          description: End of the window, HH:MM; earlier than from means the next day (22:00 to 07:00 is overnight)
+          type: string
+      required:
+        - days
+        - from
+        - to
+      type: object
+    LANConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/LANConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        address:
+          type: string
+        netmask:
+          type: string
+      required:
+        - address
+        - netmask
+      type: object
+    LANStatus:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/LANStatus.json
+          format: uri
+          readOnly: true
+          type: string
+        handout:
+          $ref: "#/components/schemas/AddressHandout"
+        interface:
+          $ref: "#/components/schemas/NetworkInterface"
+        leases:
+          items:
+            $ref: "#/components/schemas/AddressLease"
+          type:
+            - array
+            - "null"
+        reserved:
+          items:
+            $ref: "#/components/schemas/ReservedAddress"
+          type:
+            - array
+            - "null"
+      required:
+        - interface
+        - handout
       type: object
     LoginInputBody:
       additionalProperties: false
@@ -225,6 +813,88 @@ components:
       required:
         - token
         - expiresAt
+      type: object
+    MarkKnownInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/MarkKnownInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        macs:
+          description: Devices the owner knows; their "new" mark goes away
+          items:
+            type: string
+          maxItems: 1024
+          minItems: 1
+          type:
+            - array
+            - "null"
+      required:
+        - macs
+      type: object
+    MetricsOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/MetricsOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        bufferBytes:
+          format: int64
+          type: integer
+        day:
+          items:
+            $ref: "#/components/schemas/Sample"
+          type:
+            - array
+            - "null"
+        live:
+          items:
+            $ref: "#/components/schemas/Sample"
+          type:
+            - array
+            - "null"
+      required:
+        - live
+        - day
+        - bufferBytes
+      type: object
+    MoveFirewallRuleInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/MoveFirewallRuleInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        before:
+          description: Rule (id from GET /firewall) to place it in front of; empty moves it to the end. The first matching rule wins.
+          type: string
+      type: object
+    NameDeviceInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/NameDeviceInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        name:
+          description: Name for the panel; empty removes the name. Not published in DNS
+          type: string
+      required:
+        - name
       type: object
     NetworkInterface:
       additionalProperties: false
@@ -351,6 +1021,79 @@ components:
         - actualVia
         - ok
       type: object
+    PortForward:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        externalPort:
+          type: string
+        from:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        protocols:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        toAddress:
+          type: string
+        toPort:
+          type: string
+      required:
+        - id
+        - enabled
+        - protocols
+        - from
+        - externalPort
+        - toAddress
+        - toPort
+      type: object
+    PortForwardConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/PortForwardConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          type: boolean
+        externalPort:
+          description: Port or first-last range on the router
+          type: string
+        id:
+          description: Entry to edit, as reported by GET /firewall; empty adds a new one
+          type: string
+        name:
+          maxLength: 64
+          type: string
+        protocols:
+          items:
+            type: string
+          maxItems: 2
+          minItems: 1
+          type:
+            - array
+            - "null"
+        toAddress:
+          description: Device on the local network the connections go to
+          type: string
+        toPort:
+          description: Port on that device; empty keeps the external one
+          type: string
+      required:
+        - enabled
+        - protocols
+        - externalPort
+        - toAddress
+      type: object
     ProbeInputBody:
       additionalProperties: false
       properties:
@@ -373,6 +1116,151 @@ components:
       required:
         - target
         - expectedVia
+      type: object
+    RadioConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/RadioConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        channel:
+          description: "\"auto\" or a channel number from the radio's channels"
+          type: string
+        enabled:
+          type: boolean
+        width:
+          description: Channel width in MHz, one of the radio's widths
+          format: int64
+          type: integer
+      required:
+        - enabled
+        - channel
+        - width
+      type: object
+    ReservationConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/ReservationConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        ip:
+          type: string
+        mac:
+          type: string
+        name:
+          type: string
+      required:
+        - mac
+        - ip
+      type: object
+    ReservedAddress:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        ip:
+          type: string
+        mac:
+          type: string
+        name:
+          type: string
+      required:
+        - mac
+        - ip
+      type: object
+    RouteInterface:
+      additionalProperties: false
+      properties:
+        ipv4:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        name:
+          type: string
+        up:
+          type: boolean
+      required:
+        - name
+        - up
+        - ipv4
+      type: object
+    RouteProbe:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/RouteProbe.json
+          format: uri
+          readOnly: true
+          type: string
+        address:
+          type: string
+        answered:
+          type: boolean
+        connection:
+          type: string
+        detail:
+          type: string
+        egressIp:
+          type: string
+        latencyMs:
+          format: int64
+          type: integer
+        noRoute:
+          type: boolean
+        port:
+          format: int64
+          type: integer
+        rule:
+          $ref: "#/components/schemas/RouteRule"
+        target:
+          type: string
+        via:
+          enum:
+            - connection
+            - direct
+            - blocked
+          type: string
+      required:
+        - target
+        - address
+        - via
+        - answered
+        - port
+      type: object
+    RouteProbeInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/RouteProbeInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        port:
+          description: TCP port to try; 0 or absent means 443
+          format: int64
+          maximum: 65535
+          minimum: 0
+          type: integer
+        target:
+          description: Address or name, usually one from a rule
+          maxLength: 255
+          type: string
+      required:
+        - target
       type: object
     RouteRule:
       additionalProperties: false
@@ -399,6 +1287,61 @@ components:
         - kind
         - value
         - target
+      type: object
+    RouterClock:
+      additionalProperties: false
+      properties:
+        now:
+          description: The router's local time, HH:MM
+          type: string
+        synced:
+          description: The router's clock was checked against the internet since it started
+          type: boolean
+        timezone:
+          description: The router's time zone, as set on the router (e.g. Europe/Moscow, or UTC)
+          type: string
+        weekday:
+          description: The router's local day of the week
+          enum:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+          type: string
+      required:
+        - synced
+        - now
+        - weekday
+        - timezone
+      type: object
+    RoutesStatus:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/RoutesStatus.json
+          format: uri
+          readOnly: true
+          type: string
+        interfaces:
+          items:
+            $ref: "#/components/schemas/RouteInterface"
+          type:
+            - array
+            - "null"
+        routes:
+          items:
+            $ref: "#/components/schemas/StaticRoute"
+          type:
+            - array
+            - "null"
+      required:
+        - routes
+        - interfaces
       type: object
     RuleBody:
       additionalProperties: false
@@ -432,6 +1375,270 @@ components:
         - kind
         - value
         - target
+      type: object
+    RulePath:
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+        rule:
+          $ref: "#/components/schemas/RouteRule"
+        via:
+          enum:
+            - connection
+            - direct
+            - blocked
+          type: string
+      required:
+        - address
+        - via
+      type: object
+    RuleStatus:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        note:
+          type: string
+        overrides:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        paths:
+          items:
+            $ref: "#/components/schemas/RulePath"
+          type:
+            - array
+            - "null"
+        reason:
+          type: string
+        state:
+          enum:
+            - active
+            - blocked
+            - overridden
+            - partly
+            - pending
+            - applying
+            - refused
+          type: string
+        target:
+          type: string
+        value:
+          type: string
+      required:
+        - state
+        - id
+        - kind
+        - value
+        - target
+      type: object
+    RulesConnection:
+      additionalProperties: false
+      properties:
+        detail:
+          type: string
+        handshakeAgeSec:
+          format: int64
+          type: integer
+        name:
+          type: string
+        networks:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        nodeId:
+          type: string
+        state:
+          enum:
+            - up
+            - down
+            - none
+          type: string
+      required:
+        - state
+        - handshakeAgeSec
+      type: object
+    RulesStatus:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/RulesStatus.json
+          format: uri
+          readOnly: true
+          type: string
+        applyError:
+          type: string
+        connection:
+          $ref: "#/components/schemas/RulesConnection"
+        error:
+          type: string
+        refusal:
+          type: string
+        rules:
+          items:
+            $ref: "#/components/schemas/RuleStatus"
+          type:
+            - array
+            - "null"
+        unapplied:
+          type: boolean
+      required:
+        - connection
+        - rules
+        - unapplied
+      type: object
+    Sample:
+      additionalProperties: false
+      properties:
+        at:
+          format: int64
+          type: integer
+        cpuPercent:
+          format: double
+          type: number
+        memTotal:
+          format: int64
+          type: integer
+        memUsed:
+          format: int64
+          type: integer
+        storageUsed:
+          format: int64
+          type: integer
+      required:
+        - at
+        - cpuPercent
+        - memUsed
+        - memTotal
+        - storageUsed
+      type: object
+    StageCountryInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/StageCountryInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        country:
+          description: Two-letter country code, e.g. RU
+          maxLength: 2
+          minLength: 2
+          type: string
+      required:
+        - country
+      type: object
+    StageGuestEnabledInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/StageGuestEnabledInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          type: boolean
+      required:
+        - enabled
+      type: object
+    StaticRoute:
+      additionalProperties: false
+      properties:
+        active:
+          type: boolean
+        enabled:
+          type: boolean
+        family:
+          type: string
+        gateway:
+          type: string
+        id:
+          type: string
+        interface:
+          type: string
+        metric:
+          format: int64
+          type: integer
+        name:
+          type: string
+        target:
+          type: string
+        unsupported:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - enabled
+        - family
+        - target
+        - interface
+        - metric
+        - active
+        - unsupported
+      type: object
+    StaticRouteConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/StaticRouteConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        enabled:
+          type: boolean
+        gateway:
+          description: Next hop on the chosen connection's network; empty for a network reached directly
+          type: string
+        id:
+          description: Route to edit, as reported by GET /network/routes; empty adds a new one
+          type: string
+        interface:
+          description: Connection to leave through (GET /network/routes lists them); empty picks the one whose network holds the gateway
+          type: string
+        metric:
+          description: Lower wins between routes to the same network
+          format: int64
+          maximum: 65535
+          minimum: 0
+          type: integer
+        name:
+          maxLength: 64
+          type: string
+        target:
+          description: IPv4 network (10.8.0.0/24) or a single address; host bits are cleared the way the device clears them
+          type: string
+      required:
+        - enabled
+        - target
+      type: object
+    SystemEvent:
+      additionalProperties: false
+      properties:
+        sample:
+          $ref: "#/components/schemas/Sample"
+        system:
+          $ref: "#/components/schemas/SystemInfo"
+      required:
+        - system
+        - sample
       type: object
     SystemInfo:
       additionalProperties: false
@@ -500,6 +1707,57 @@ components:
         - memTotal
         - tunnelUp
       type: object
+    TrafficCounting:
+      additionalProperties: false
+      properties:
+        partial:
+          description: Some traffic bypasses the counters (flow offloading is on); the numbers are too low
+          type: boolean
+        sinceBoot:
+          description: Counting started when the router started
+          type: boolean
+        sinceSec:
+          description: How long the router has been counting, in seconds
+          format: int64
+          type: integer
+      required:
+        - sinceSec
+        - sinceBoot
+        - partial
+      type: object
+    WANConfig:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/WANConfig.json
+          format: uri
+          readOnly: true
+          type: string
+        address:
+          type: string
+        dns:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        gateway:
+          type: string
+        interface:
+          type: string
+        netmask:
+          type: string
+        password:
+          type: string
+        proto:
+          type: string
+        username:
+          type: string
+      required:
+        - proto
+      type: object
     WANStatus:
       additionalProperties: false
       properties:
@@ -523,6 +1781,229 @@ components:
       required:
         - interface
         - selectedBy
+      type: object
+    WiFiChannel:
+      additionalProperties: false
+      properties:
+        channel:
+          format: int64
+          type: integer
+        radar:
+          type: boolean
+      required:
+        - channel
+      type: object
+    WiFiGuest:
+      additionalProperties: false
+      properties:
+        blocked:
+          enum:
+            - shared-zone
+            - open-rule
+            - guest-rule
+            - no-uplink
+            - no-nat
+            - split-uplink
+            - no-dhcp
+            - weakened
+            - unchecked
+          type: string
+        blockedBy:
+          type: string
+        ipv6:
+          type: boolean
+        network:
+          type: string
+        onAir:
+          type: boolean
+        renumbersHome:
+          type: boolean
+        state:
+          enum:
+            - none
+            - "on"
+            - "off"
+            - foreign
+          type: string
+      required:
+        - state
+        - onAir
+        - ipv6
+        - renumbersHome
+      type: object
+    WiFiHere:
+      additionalProperties: false
+      properties:
+        band:
+          type: string
+        kind:
+          enum:
+            - wifi
+            - cable
+            - other
+          type: string
+        radio:
+          type: string
+      required:
+        - kind
+      type: object
+    WiFiNetwork:
+      additionalProperties: false
+      properties:
+        devices:
+          format: int64
+          type: integer
+        enabled:
+          type: boolean
+        hasPassword:
+          type: boolean
+        id:
+          description: Stable name of the network on the device
+          type: string
+        kind:
+          enum:
+            - main
+            - guest
+            - other
+          type: string
+        radios:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        security:
+          enum:
+            - wpa2
+            - wpa2-wpa3
+            - wpa3
+            - open
+            - other
+          type: string
+        ssid:
+          type: string
+      required:
+        - id
+        - kind
+        - enabled
+        - ssid
+        - security
+        - radios
+        - devices
+        - hasPassword
+      type: object
+    WiFiPasswordOutputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/WiFiPasswordOutputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        password:
+          type: string
+      required:
+        - password
+      type: object
+    WiFiRadio:
+      additionalProperties: false
+      properties:
+        auto:
+          type: boolean
+        band:
+          type: string
+        channel:
+          format: int64
+          type: integer
+        channelNow:
+          format: int64
+          type: integer
+        channels:
+          items:
+            $ref: "#/components/schemas/WiFiChannel"
+          type:
+            - array
+            - "null"
+        devices:
+          format: int64
+          type: integer
+        enabled:
+          type: boolean
+        id:
+          description: Stable name of the radio on the device
+          type: string
+        state:
+          enum:
+            - up
+            - starting
+            - checking-radar
+            - down
+          type: string
+        width:
+          format: int64
+          type: integer
+        widths:
+          items:
+            format: int64
+            type: integer
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - band
+        - enabled
+        - auto
+        - widths
+        - channels
+        - devices
+        - state
+      type: object
+    WiFiStatus:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /api/v1/schemas/WiFiStatus.json
+          format: uri
+          readOnly: true
+          type: string
+        country:
+          type: string
+        guest:
+          $ref: "#/components/schemas/WiFiGuest"
+        here:
+          $ref: "#/components/schemas/WiFiHere"
+        networks:
+          items:
+            $ref: "#/components/schemas/WiFiNetwork"
+          type:
+            - array
+            - "null"
+        radios:
+          items:
+            $ref: "#/components/schemas/WiFiRadio"
+          type:
+            - array
+            - "null"
+      required:
+        - country
+        - radios
+        - networks
+      type: object
+    ZoneForwarding:
+      additionalProperties: false
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+      required:
+        - from
+        - to
       type: object
   securitySchemes:
     bearerAuth:
@@ -579,6 +2060,43 @@ paths:
       security:
         - bearerAuth: []
       summary: Apply staged configuration with an automatic revert
+      tags:
+        - apply
+  /apply/changes:
+    delete:
+      operationId: discardStaged
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Throw away the staged draft without touching the device
+      tags:
+        - apply
+    get:
+      operationId: stagedChanges
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Configuration edits staged but not yet applied
       tags:
         - apply
   /apply/confirm:
@@ -728,6 +2246,600 @@ paths:
       summary: Import and apply a backup
       tags:
         - config
+  /devices:
+    get:
+      description: 404 means this device has no local network — a fact about the hardware, not an error.
+      operationId: listDevices
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceList"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Gateway
+      security:
+        - bearerAuth: []
+      summary: "Devices on the local network: who is here now, who is new, how each is connected"
+      tags:
+        - devices
+  /devices/known:
+    post:
+      operationId: markDevicesKnown
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkKnownInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Mark devices as known, taking their "new" mark off
+      tags:
+        - devices
+  /devices/{mac}:
+    delete:
+      operationId: forgetDevice
+      parameters:
+        - description: Hardware address of the device, e.g. 00:00:5e:00:53:10
+          in: path
+          name: mac
+          required: true
+          schema:
+            description: Hardware address of the device, e.g. 00:00:5e:00:53:10
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Forget what the panel remembers about a device (its name and "known")
+      tags:
+        - devices
+  /devices/{mac}/internet:
+    put:
+      description: "A firewall change: it goes through the apply bar and its confirmation window. The device loses the internet through the router; on the local network it still reaches other devices. Asking for what is already so returns no changes."
+      operationId: stageDeviceInternet
+      parameters:
+        - description: Hardware address of the device
+          in: path
+          name: mac
+          required: true
+          schema:
+            description: Hardware address of the device
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceInternetInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: Stage turning a device's internet off or back on (does not apply it)
+      tags:
+        - devices
+  /devices/{mac}/name:
+    put:
+      operationId: nameDevice
+      parameters:
+        - description: Hardware address of the device
+          in: path
+          name: mac
+          required: true
+          schema:
+            description: Hardware address of the device
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NameDeviceInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Give a device a name in the panel (takes effect at once; changes nothing on the network)
+      tags:
+        - devices
+  /devices/{mac}/schedule:
+    delete:
+      operationId: removeDeviceSchedule
+      parameters:
+        - description: Hardware address of the device, e.g. 00:00:5e:00:53:10
+          in: path
+          name: mac
+          required: true
+          schema:
+            description: Hardware address of the device, e.g. 00:00:5e:00:53:10
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: Stage removing a device's internet schedule (does not apply it)
+      tags:
+        - devices
+    put:
+      description: "A firewall change, like turning internet off: it goes through the apply bar. Days are the days a window starts on; a window whose end is earlier than its start runs to the next morning. Times are the router's local time, and the schedule acts on the router's clock (see clock in GET /devices)."
+      operationId: stageDeviceSchedule
+      parameters:
+        - description: Hardware address of the device
+          in: path
+          name: mac
+          required: true
+          schema:
+            description: Hardware address of the device
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternetSchedule"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: Stage an internet schedule for a device (does not apply it)
+      tags:
+        - devices
+  /devices/{mac}/wake:
+    post:
+      description: "The router sends the wake packet on the local network. Whether the device wakes depends on the device (wake on network access switched on, a cable): it appears as online if it does. A device last seen on Wi-Fi is refused."
+      operationId: wakeDevice
+      parameters:
+        - description: Hardware address of the device, e.g. 00:00:5e:00:53:10
+          in: path
+          name: mac
+          required: true
+          schema:
+            description: Hardware address of the device, e.g. 00:00:5e:00:53:10
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: Wake a sleeping device on a cable (Wake-on-LAN); acts at once
+      tags:
+        - devices
+  /events:
+    get:
+      operationId: events
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                description: Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.
+                items:
+                  oneOf:
+                    - properties:
+                        data:
+                          $ref: "#/components/schemas/ApplyEvent"
+                        event:
+                          const: apply
+                          description: The event name.
+                          type: string
+                        id:
+                          description: The event ID.
+                          oneOf:
+                            - type: integer
+                            - type: string
+                        retry:
+                          description: The retry time in milliseconds.
+                          type: integer
+                      required:
+                        - data
+                        - event
+                      title: Event apply
+                      type: object
+                    - properties:
+                        data:
+                          $ref: "#/components/schemas/ErrorEvent"
+                        event:
+                          const: error
+                          description: The event name.
+                          type: string
+                        id:
+                          description: The event ID.
+                          oneOf:
+                            - type: integer
+                            - type: string
+                        retry:
+                          description: The retry time in milliseconds.
+                          type: integer
+                      required:
+                        - data
+                        - event
+                      title: Event error
+                      type: object
+                    - properties:
+                        data:
+                          $ref: "#/components/schemas/SystemEvent"
+                        event:
+                          const: system
+                          description: The event name.
+                          type: string
+                        id:
+                          description: The event ID.
+                          oneOf:
+                            - type: integer
+                            - type: string
+                        retry:
+                          description: The retry time in milliseconds.
+                          type: integer
+                      required:
+                        - data
+                        - event
+                      title: Event system
+                      type: object
+                title: Server Sent Events
+                type: array
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: "Live updates: one stream, topics system/apply/error"
+      tags:
+        - system
+  /firewall:
+    get:
+      operationId: getFirewall
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirewallStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Zones, what they allow, forwarded ports and traffic rules
+      tags:
+        - firewall
+  /firewall/port-forwards:
+    put:
+      operationId: stagePortForward
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortForwardConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage a port forward, new or edited (does not apply it)
+      tags:
+        - firewall
+  /firewall/port-forwards/{id}:
+    delete:
+      operationId: removePortForward
+      parameters:
+        - description: Port forward entry as reported by GET /firewall
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Port forward entry as reported by GET /firewall
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage the removal of a port forward (does not apply it)
+      tags:
+        - firewall
+  /firewall/rules:
+    put:
+      operationId: stageFirewallRule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FirewallRuleConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage a traffic rule of the owner's, new or edited (does not apply it)
+      tags:
+        - firewall
+  /firewall/rules/{id}:
+    delete:
+      operationId: removeFirewallRule
+      parameters:
+        - description: Rule as reported by GET /firewall
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Rule as reported by GET /firewall
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage the removal of a traffic rule of the owner's (does not apply it)
+      tags:
+        - firewall
+  /firewall/rules/{id}/move:
+    post:
+      operationId: moveFirewallRule
+      parameters:
+        - description: Rule to move, as reported by GET /firewall
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Rule to move, as reported by GET /firewall
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveFirewallRuleInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage moving a traffic rule of the owner's in the list (does not apply it)
+      tags:
+        - firewall
   /network/interfaces:
     get:
       operationId: listInterfaces
@@ -753,6 +2865,212 @@ paths:
       summary: L3 interfaces as the router's network daemon sees them
       tags:
         - network
+  /network/lan:
+    get:
+      operationId: getLAN
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LANStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: The local network, its address handout and its clients
+      tags:
+        - network
+    put:
+      operationId: stageLAN
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LANConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage this router's own address on the local network (does not apply it)
+      tags:
+        - network
+  /network/lan/handout:
+    put:
+      operationId: stageHandout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HandoutConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage the address handout (does not apply it)
+      tags:
+        - network
+  /network/lan/reservations:
+    put:
+      operationId: stageReservation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReservationConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage an address reserved for one device (does not apply it)
+      tags:
+        - network
+  /network/lan/reservations/{id}:
+    delete:
+      operationId: removeReservation
+      parameters:
+        - description: Reservation entry as reported by GET /network/lan
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Reservation entry as reported by GET /network/lan
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage the removal of a reserved address (does not apply it)
+      tags:
+        - network
+  /network/routes:
+    get:
+      operationId: getStaticRoutes
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutesStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Static routes, each with whether the kernel is using it, and the connections a route can use
+      tags:
+        - network
+    put:
+      operationId: stageStaticRoute
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaticRouteConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage an IPv4 static route, new or edited (does not apply it)
+      tags:
+        - network
+  /network/routes/{id}:
+    delete:
+      operationId: removeStaticRoute
+      parameters:
+        - description: Route as reported by GET /network/routes
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Route as reported by GET /network/routes
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage the removal of a static route (does not apply it)
+      tags:
+        - network
   /network/wan:
     get:
       operationId: getWAN
@@ -772,6 +3090,32 @@ paths:
       security:
         - bearerAuth: []
       summary: The uplink, and which rule identified it
+      tags:
+        - network
+    put:
+      operationId: stageWAN
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WANConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Stage a new uplink configuration (does not apply it)
       tags:
         - network
   /nodes:
@@ -985,6 +3329,56 @@ paths:
       summary: Apply the rule set to the OS
       tags:
         - routes
+  /routes/probe:
+    post:
+      description: "The path the device's kernel picks for a packet from the local network to the address (marked the way the rules in place mark it): through the connection, directly, or blocked; the public address it leaves with; and whether the address answered on the port (the attempt is made from the router itself)."
+      operationId: probeRoute
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteProbeInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteProbe"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Where a device's traffic to an address goes
+      tags:
+        - routes
+  /routes/status:
+    get:
+      description: "Every rule with what it does right now: in effect; blocked (its traffic is refused, not sent directly) because the connection is down, none is chosen, its networks do not take these addresses, or the device cannot route into it; overridden by another rule or by the connection's own networks; partly; waiting for DNS filtering (domain rules); saved and not applied yet; or refused when the device cannot answer. The state of a rule in place is where the device's routing sends a device's packet to a few addresses of its network (listed in paths). What is wrong with the routing as a whole is in refusal and error, once."
+      operationId: routesStatus
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RulesStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Routing rules with their state on the device
+      tags:
+        - routes
   /routes/{id}:
     delete:
       operationId: deleteRoute
@@ -1094,6 +3488,27 @@ paths:
       summary: ping/traceroute from the agent
       tags:
         - system
+  /system/metrics:
+    get:
+      operationId: getMetrics
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricsOutputBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: CPU/memory/storage history kept in RAM
+      tags:
+        - system
   /system/probe:
     post:
       operationId: probePath
@@ -1121,5 +3536,464 @@ paths:
       summary: Probe whether traffic goes via tunnel or direct
       tags:
         - system
+  /wifi:
+    get:
+      description: 404 means the device has no radio — a fact about the hardware. Passwords are never in this answer; see GET /wifi/networks/{id}/password.
+      operationId: getWiFi
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WiFiStatus"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Gateway
+      security:
+        - bearerAuth: []
+      summary: "Wi-Fi: networks, radios, the channels the country allows, and how the caller is connected"
+      tags:
+        - wifi
+  /wifi/country:
+    put:
+      operationId: stageWiFiCountry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StageCountryInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: Stage the Wi-Fi country on every radio (does not apply it)
+      tags:
+        - wifi
+  /wifi/guest:
+    delete:
+      description: "The home network's IPv6 numbering is not changed back: that would change its devices' addresses a second time."
+      operationId: removeWiFiGuest
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Gateway
+      security:
+        - bearerAuth: []
+      summary: Stage removing the panel's guest network
+      tags:
+        - wifi
+    post:
+      description: Does not apply it. 409 when there is a guest network already (the panel's own or one made by hand), when other changes wait in the draft, or while an apply awaits confirmation. May renumber the home network's IPv6 once to leave room for the guests; the draft then says so in a row of its own.
+      operationId: stageWiFiGuest
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuestConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Gateway
+      security:
+        - bearerAuth: []
+      summary: "Stage a guest network on every radio (or the given ones): internet only, no home devices, no panel"
+      tags:
+        - wifi
+    put:
+      operationId: stageWiFiGuestEnabled
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StageGuestEnabledInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Gateway
+      security:
+        - bearerAuth: []
+      summary: Stage turning the guest network's access points off or on; its name and password stay
+      tags:
+        - wifi
+  /wifi/networks/{id}:
+    put:
+      description: "Every device on the network is disconnected and has to join again with the new password. There is no automatic revert: devices that saw the new password refused do not come back when the old one is restored. Refused with 409 while other changes wait in the draft or an apply awaits confirmation."
+      operationId: setWiFiAccess
+      parameters:
+        - description: The network's id from GET /wifi
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The network's id from GET /wifi
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: Change a network's name, password or security — applied at once, without a confirmation window
+      tags:
+        - wifi
+  /wifi/networks/{id}/password:
+    get:
+      operationId: getWiFiPassword
+      parameters:
+        - description: The network's id from GET /wifi
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The network's id from GET /wifi
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WiFiPasswordOutputBody"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: A Wi-Fi network's password, asked for when somebody presses "Show" or "QR code"
+      tags:
+        - wifi
+  /wifi/radios/{id}:
+    put:
+      description: Goes through the apply bar and its confirmation window. The channel is "auto" or one of the radio's channels.
+      operationId: stageWiFiRadio
+      parameters:
+        - description: The radio's id from GET /wifi
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The radio's id from GET /wifi
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RadioConfig"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangesOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "501":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Implemented
+      security:
+        - bearerAuth: []
+      summary: "Stage a radio edit: on or off, channel, width (does not apply it)"
+      tags:
+        - wifi
 servers:
   - url: /api/v1

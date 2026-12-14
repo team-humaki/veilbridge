@@ -58,7 +58,7 @@ func Read() Info {
 }
 
 // String renders one human-readable line, e.g.
-// "veilbridged v0.1.0 (a3c1b1e, 2026-09-19T08:00:00Z) go1.26.4 linux/arm64".
+// "veilbridged v0.1.0 (a3c1b1e, 2026-09-19T08:00:00Z) go1.27.5 linux/arm64".
 func (i Info) String() string {
 	var b strings.Builder
 	b.WriteString("veilbridged ")

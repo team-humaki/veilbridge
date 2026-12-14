@@ -62,6 +62,45 @@ contents:
     file_info:
       mode: 0700
 
+  # Everything in /etc/veilbridge is created after installation, so neither
+  # opkg nor apk knows about it, and a firmware upgrade that keeps settings
+  # used to drop it (#62). keep.d is how an OpenWrt package adds its own paths
+  # to that backup; it lives in /lib, so the package owns and removes it.
+  - src: packaging/openwrt/lib/upgrade/keep.d/veilbridge
+    dst: /lib/upgrade/keep.d/veilbridge
+    file_info:
+      mode: 0644
+
+  # The tunnel's place in the router's firewall (#47): fw4 includes files
+  # from these directories into its own chains on every reload, on both
+  # OpenWrt branches (measured 23.05 and 25.12). Shipped files rather than
+  # uci sections: the panel never commits the firewall config on its own,
+  # which would also commit a draft the user has not applied yet.
+  - src: packaging/openwrt/usr/share/nftables.d/chain-post/forward_lan/30-veilbridge-tunnel.nft
+    dst: /usr/share/nftables.d/chain-post/forward_lan/30-veilbridge-tunnel.nft
+    file_info:
+      mode: 0644
+  - src: packaging/openwrt/usr/share/nftables.d/chain-pre/srcnat/30-veilbridge-tunnel.nft
+    dst: /usr/share/nftables.d/chain-pre/srcnat/30-veilbridge-tunnel.nft
+    file_info:
+      mode: 0644
+  - src: packaging/openwrt/usr/share/nftables.d/chain-pre/mangle_forward/30-veilbridge-tunnel.nft
+    dst: /usr/share/nftables.d/chain-pre/mangle_forward/30-veilbridge-tunnel.nft
+    file_info:
+      mode: 0644
+
+  # The licenses travel with the binary (#63): ours, and the texts and
+  # copyright notices of everything compiled into it. The second file is
+  # generated from the build by cmd/notices, never edited by hand.
+  - src: LICENSE
+    dst: /usr/share/doc/veilbridge/LICENSE
+    file_info:
+      mode: 0644
+  - src: dist/THIRD_PARTY_NOTICES
+    dst: /usr/share/doc/veilbridge/THIRD_PARTY_NOTICES
+    file_info:
+      mode: 0644
+
 scripts:
   # Generated at build time from packaging/scripts/preinst.sh.in with the target
   # CPU substituted: nfpm does not expand env vars inside script files, so the

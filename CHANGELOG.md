@@ -203,6 +203,13 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   length ("/24"), and a gateway no longer runs over the next column at laptop
   widths. On a phone the search in the header is an icon button. The router's
   name in the header stays on one line, with an ellipsis when it is too long.
+- **Diagnostics runs a traceroute too** (#1, contributed in #4). It promised
+  ping and traceroute but ran only ping, so an unreachable host never showed
+  where the packets stop. After four pings it now traces up to eight hops
+  (`traceroute6` for an IPv6 address), within the same 15 seconds. A host that
+  does not answer is a result, not an error: the answer carries both outputs,
+  where before it was an error with no output at all. Ping waits one second
+  for late replies instead of ten, which left the traceroute no time.
 
 ## [0.2.0] — 2026-12-14
 

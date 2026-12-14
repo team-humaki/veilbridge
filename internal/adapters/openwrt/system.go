@@ -3,6 +3,7 @@ package openwrt
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -155,8 +156,12 @@ func (m *systemManager) Diagnostics(target string) (string, error) {
 	if run == nil {
 		run = runDiagnostics
 	}
-	// -c 4: four pings, bounded. ping must be on PATH.
-	pingOut, pingErr := run(ctx, "ping", "-c", "4", target)
+	// An unreachable host is when a traceroute matters most, so a command that
+	// ran and exited non-zero is a result, not a failure: its output goes back.
+	// Only a target nothing could run against is an error.
+	// ping: -c 4 four pings, -W 1 wait 1s after the last (busybox waits 10s by
+	// default, which ate most of the budget for an unreachable host).
+	pingOut, pingErr := run(ctx, "ping", "-c", "4", "-W", "1", target)
 	// Bound traceroute so a 30-hop default cannot outlive the HTTP request.
 	// -n numeric, -m 8 hops, -w 1s per probe, -q 1 probe per hop.
 	traceBin := "traceroute"
@@ -166,21 +171,36 @@ func (m *systemManager) Diagnostics(target string) (string, error) {
 	traceOut, traceErr := run(ctx, traceBin, "-n", "-m", "8", "-w", "1", "-q", "1", target)
 
 	var b strings.Builder
-	b.WriteString("=== ping ===\n")
-	b.Write(pingOut)
-	if len(pingOut) > 0 && !strings.HasSuffix(string(pingOut), "\n") {
+	writeDiagSection(&b, "ping", pingOut, pingErr)
+	writeDiagSection(&b, "traceroute", traceOut, traceErr)
+	if !diagRan(pingErr) && !diagRan(traceErr) {
+		return b.String(), fmt.Errorf("openwrt: diagnostics %q: ping: %v; %s: %v", target, pingErr, traceBin, traceErr)
+	}
+	return b.String(), nil
+}
+
+// diagRan reports whether a diagnostics command ran to its own end: no error,
+// or a non-zero exit, which for ping and traceroute means "no answer".
+func diagRan(err error) bool {
+	var exit *exec.ExitError
+	return err == nil || errors.As(err, &exit)
+}
+
+// writeDiagSection appends one command's output under a header, and says so
+// when the command could not run or was stopped by the time limit.
+func writeDiagSection(b *strings.Builder, name string, out []byte, err error) {
+	b.WriteString("=== " + name + " ===\n")
+	b.Write(out)
+	if len(out) > 0 && out[len(out)-1] != '\n' {
 		b.WriteByte('\n')
 	}
-	b.WriteString("=== traceroute ===\n")
-	b.Write(traceOut)
-	out := b.String()
-	if pingErr != nil {
-		return out, fmt.Errorf("openwrt: ping %q: %w", target, pingErr)
+	switch {
+	case diagRan(err):
+	case errors.Is(err, context.DeadlineExceeded):
+		b.WriteString("(stopped: time limit reached)\n")
+	default:
+		b.WriteString("(could not run: " + err.Error() + ")\n")
 	}
-	if traceErr != nil {
-		return out, fmt.Errorf("openwrt: %s %q: %w", traceBin, target, traceErr)
-	}
-	return out, nil
 }
 
 func runDiagnostics(ctx context.Context, name string, args ...string) ([]byte, error) {

@@ -2,9 +2,9 @@ package openwrt
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/http"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -263,8 +263,9 @@ func TestDiagnosticsRunsPingAndTraceroute(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("calls = %d, want ping then traceroute: %v", len(calls), calls)
 	}
-	if calls[0][0] != "ping" || calls[0][1] != "-c" || calls[0][2] != "4" || calls[0][3] != "example.com" {
-		t.Errorf("ping call = %v", calls[0])
+	wantPing := []string{"ping", "-c", "4", "-W", "1", "example.com"}
+	if strings.Join(calls[0], " ") != strings.Join(wantPing, " ") {
+		t.Errorf("ping call = %v, want %v", calls[0], wantPing)
 	}
 	tr := calls[1]
 	wantTrace := []string{"traceroute", "-n", "-m", "8", "-w", "1", "-q", "1", "example.com"}
@@ -305,19 +306,72 @@ func TestDiagnosticsRejectsInvalidHostWithoutExec(t *testing.T) {
 	}
 }
 
-func TestDiagnosticsKeepsPingWhenTracerouteFails(t *testing.T) {
+func TestDiagnosticsKeepsPingWhenTracerouteCannotRun(t *testing.T) {
 	sys := &systemManager{}
 	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		if name == "ping" {
 			return []byte("PING ok\n"), nil
 		}
-		return []byte("traceroute: not found\n"), fmt.Errorf("executable file not found")
+		return nil, exec.ErrNotFound
 	}
 	out, err := sys.Diagnostics("example.com")
-	if err == nil {
-		t.Fatal("expected traceroute error")
+	if err != nil {
+		t.Fatalf("Diagnostics: %v (ping ran, so the output must come back)", err)
 	}
-	if !strings.Contains(out, "PING ok") {
-		t.Errorf("ping output lost: %s", out)
+	if !strings.Contains(out, "PING ok") || !strings.Contains(out, "(could not run: ") {
+		t.Errorf("want ping output and a note that traceroute could not run:\n%s", out)
+	}
+}
+
+// An unreachable host makes ping exit 1. That is the case a traceroute is for,
+// so its output must come back, not an error that drops it.
+func TestDiagnosticsUnreachableHostReturnsTraceroute(t *testing.T) {
+	exitErr := exec.Command("sh", "-c", "exit 1").Run()
+	if exitErr == nil {
+		t.Fatal("could not produce an exit error")
+	}
+	sys := &systemManager{}
+	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name == "ping" {
+			return []byte("4 packets transmitted, 0 packets received, 100% packet loss\n"), exitErr
+		}
+		return []byte(" 1  192.0.2.1  0.5 ms\n 2  *\n"), nil
+	}
+	out, err := sys.Diagnostics("example.com")
+	if err != nil {
+		t.Fatalf("Diagnostics: %v", err)
+	}
+	if !strings.Contains(out, "100% packet loss") || !strings.Contains(out, "192.0.2.1") {
+		t.Errorf("want both outputs:\n%s", out)
+	}
+	if strings.Contains(out, "could not run") || strings.Contains(out, "time limit") {
+		t.Errorf("a non-zero exit is a result, not a failure:\n%s", out)
+	}
+}
+
+func TestDiagnosticsMarksTimeLimit(t *testing.T) {
+	sys := &systemManager{}
+	sys.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name == "ping" {
+			return []byte("PING ok\n"), nil
+		}
+		return []byte(" 1  192.0.2.1  0.5 ms"), context.DeadlineExceeded
+	}
+	out, err := sys.Diagnostics("example.com")
+	if err != nil {
+		t.Fatalf("Diagnostics: %v", err)
+	}
+	if !strings.Contains(out, " 1  192.0.2.1  0.5 ms\n(stopped: time limit reached)\n") {
+		t.Errorf("want the partial traceroute and a time-limit note:\n%s", out)
+	}
+}
+
+func TestDiagnosticsFailsWhenNothingRan(t *testing.T) {
+	sys := &systemManager{}
+	sys.run = func(context.Context, string, ...string) ([]byte, error) {
+		return nil, exec.ErrNotFound
+	}
+	if _, err := sys.Diagnostics("example.com"); err == nil {
+		t.Fatal("want an error when neither ping nor traceroute could run")
 	}
 }

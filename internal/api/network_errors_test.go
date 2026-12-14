@@ -97,8 +97,9 @@ func documentedStatuses(t *testing.T, base, method, path string) map[string]bool
 }
 
 // #2: a client generated from the spec has to know what a 404 from the
-// network reads means, so every status these operations return is one the
-// spec lists, and the 404s are not hidden behind a generic "default".
+// network reads means. Each answer below - every one the handlers and the
+// sign-in check give - is listed in the spec, and none is left to a generic
+// "default".
 func TestNetworkErrorStatusesAreTheDocumentedOnes(t *testing.T) {
 	daemonDown := errors.New("netifd: connection refused")
 	lan := map[string]any{"address": "192.168.1.1", "netmask": "255.255.255.0"}
@@ -109,6 +110,10 @@ func TestNetworkErrorStatusesAreTheDocumentedOnes(t *testing.T) {
 		net                failingNetwork
 		want               int
 	}{
+		{"interfaces 401", "get", "/network/interfaces", nil, failingNetwork{}, 401},
+		{"wan 401", "get", "/network/wan", nil, failingNetwork{}, 401},
+		{"lan 401", "get", "/network/lan", nil, failingNetwork{}, 401},
+		{"put lan 401", "put", "/network/lan", lan, failingNetwork{}, 401},
 		{"interfaces 501", "get", "/network/interfaces", nil, failingNetwork{err: core.ErrNotImplemented}, 501},
 		{"interfaces 502", "get", "/network/interfaces", nil, failingNetwork{err: daemonDown}, 502},
 		{"wan 404", "get", "/network/wan", nil, failingNetwork{err: core.ErrNoWAN}, 404},
@@ -126,7 +131,11 @@ func TestNetworkErrorStatusesAreTheDocumentedOnes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			base := failingServer(t, c.net)
 			method := map[string]string{"get": http.MethodGet, "put": http.MethodPut}[c.method]
-			resp := do(t, method, base+c.path, login(t, base), c.body)
+			token := ""
+			if c.want != http.StatusUnauthorized {
+				token = login(t, base)
+			}
+			resp := do(t, method, base+c.path, token, c.body)
 			resp.Body.Close()
 			if resp.StatusCode != c.want {
 				t.Fatalf("status = %d, want %d", resp.StatusCode, c.want)

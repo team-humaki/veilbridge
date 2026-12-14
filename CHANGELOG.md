@@ -209,8 +209,8 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   generic error, so a client generated from `api/openapi.yaml` could not tell
   "no uplink" from "no such address". It now lists 404, 501 and 502 for both,
   501 and 502 for `GET /network/interfaces`, and 400, 404, 409, 501 and 502 for
-  `PUT /network/lan`. A test checks that every status these operations return
-  is one the description lists.
+  `PUT /network/lan`; 401 (not signed in) for all four. A test makes each of
+  these answers happen and checks that the description lists it.
 
 ## [0.2.0] — 2026-12-14
 

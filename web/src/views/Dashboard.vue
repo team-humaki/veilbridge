@@ -557,7 +557,10 @@ async function checkPath() {
 }
 .vb-kv dd {
   margin: 0;
+  min-width: 0;
   font-family: var(--el-font-family-mono, monospace);
+  /* An IPv6 gateway or address is longer than the card is wide on a phone. */
+  overflow-wrap: anywhere;
 }
 .vb-spark {
   display: block;

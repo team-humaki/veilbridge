@@ -1051,6 +1051,11 @@ const discard = () => run('discard', () => api.discardStaged())
 .vb-fw__opentext .vb-fw__muted {
   font-size: 13px;
 }
+/* Addresses wrap inside their cell rather than run over the next (IPv6). */
+.vb-fw__opentext,
+.vb-fw__ip {
+  overflow-wrap: anywhere;
+}
 .vb-fw__alert {
   margin-bottom: 10px;
 }

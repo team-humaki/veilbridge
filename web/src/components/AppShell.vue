@@ -246,6 +246,7 @@ const activePath = computed(() => route.path)
           :aria-label="t('shell.openSearch')"
           @click="searchOpen = true"
         >
+          <VbIcon name="search" size="sm" class="vb-head__search-ico" />
           <span>{{ t('shell.search') }}</span>
           <kbd>{{ t('shell.searchHint') }}</kbd>
         </button>
@@ -490,6 +491,11 @@ const activePath = computed(() => route.path)
   flex-direction: column;
   min-width: 0;
 }
+.vb-head__device strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .vb-head__device small {
   color: var(--el-text-color-secondary);
   font-family: var(--el-font-family-mono, monospace);
@@ -621,6 +627,31 @@ const activePath = computed(() => route.path)
   }
   .vb-content {
     padding: 14px;
+  }
+}
+/* A phone (artboard Shell-360): the search is a button with an icon, the
+   router's name keeps the rest of the line. Before, the search field kept its
+   width and its "Ctrl + K", and squeezed the name under it. */
+.vb-head__search-ico {
+  display: none;
+}
+@media (width <= 700px) {
+  .vb-head {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  .vb-head__device {
+    flex: 1 1 auto;
+  }
+  .vb-head__search {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  .vb-head__search kbd {
+    display: none;
+  }
+  .vb-head__search-ico {
+    display: inline-flex;
   }
 }
 </style>

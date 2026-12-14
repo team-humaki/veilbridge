@@ -197,6 +197,12 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   screen showed it away (#60). Both screens now count the same devices — the
   ones the access points and the bridge hear — and say "nobody" instead of
   "0 devices".
+- A long IPv6 address ran over the next column on the dashboard, the devices,
+  firewall and static routes screens; it now wraps inside its cell. On the
+  static routes screen an address that does not fit breaks before its prefix
+  length ("/24"), and a gateway no longer runs over the next column at laptop
+  widths. On a phone the search in the header is an icon button. The router's
+  name in the header stays on one line, with an ellipsis when it is too long.
 
 ## [0.2.0] — 2026-12-14
 

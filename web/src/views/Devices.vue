@@ -1118,6 +1118,11 @@ const remembered = (d: Device) => !!d.name || !d.new
   gap: 2px;
   min-width: 0;
 }
+/* An IPv6 address is up to 39 characters of monospace, more than the column
+   holds: it wraps inside the cell instead of running over "Internet". */
+.vb-dev__cell--addr {
+  overflow-wrap: anywhere;
+}
 .vb-dev__name {
   display: flex;
   gap: 6px;

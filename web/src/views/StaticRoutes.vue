@@ -57,6 +57,12 @@ const routes = computed<StaticRoute[]>(() => st.value?.routes ?? [])
 const v4 = computed(() => routes.value.filter((r) => r.family !== 'ipv6'))
 const v6 = computed(() => routes.value.filter((r) => r.family === 'ipv6'))
 const ifaces = computed<RouteInterface[]>(() => st.value?.interfaces ?? [])
+// A destination that does not fit breaks before its prefix length ("/24"),
+// not inside a number.
+const splitPrefix = (target: string): [string, string] => {
+  const i = target.lastIndexOf('/')
+  return i < 0 ? [target, ''] : [target.slice(0, i), target.slice(i)]
+}
 
 const busy = computed(() => applyState.value?.phase === 'awaiting_confirm')
 const draftCount = computed(() => staged.value.length)
@@ -400,7 +406,7 @@ const discard = () => run('discard', () => api.discardStaged())
               <el-tag size="small" :type="STATE_TAG[stateOf(r)]">{{ STATE_WORD[stateOf(r)]() }}</el-tag>
             </span>
             <span class="vb-rt__cell--target">
-              <span class="vb-mono vb-rt__dest">{{ r.target }}</span>
+              <span class="vb-mono vb-rt__dest">{{ splitPrefix(r.target)[0] }}<wbr />{{ splitPrefix(r.target)[1] }}</span>
               <!-- Narrower than a table: where it goes reads as one line under
                    the destination, as on the artboards Rt-768 and Rt-360. -->
               <span class="vb-rt__where">
@@ -410,7 +416,7 @@ const discard = () => run('discard', () => api.discardStaged())
               </span>
             </span>
             <span class="vb-rt__cell--gw">
-              <span v-if="r.gateway" class="vb-rt__nowrap">{{ t('rt.via', { gw: '' }) }}<span class="vb-mono">{{ r.gateway }}</span></span>
+              <span v-if="r.gateway">{{ t('rt.via', { gw: '' }) }}<span class="vb-mono">{{ r.gateway }}</span></span>
               <span v-else class="vb-rt__muted">{{ t('rt.direct') }}</span>
             </span>
             <span class="vb-rt__cell--iface vb-rt__nowrap">
@@ -666,7 +672,6 @@ const discard = () => run('discard', () => api.discardStaged())
 .vb-rt__dest {
   font-size: 14px;
   font-weight: 500;
-  white-space: nowrap;
 }
 .vb-rt__cell--target {
   display: flex;
@@ -676,6 +681,15 @@ const discard = () => run('discard', () => api.discardStaged())
 }
 .vb-rt__where {
   display: none;
+}
+/* An IPv6 address is up to 39 characters of monospace: it wraps inside its
+   cell instead of running over the next one. */
+.vb-rt__cell--target,
+.vb-rt__cell--gw,
+.vb-rt__cell--name,
+.vb-rt__where {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .vb-rt__cell--name {
   display: flex;

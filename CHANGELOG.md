@@ -169,14 +169,6 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   the stream itself is the same).
 
 ### Fixed
-- **The licenses of what is inside the binary now come with it** (#63). The
-  packages install `/usr/share/doc/veilbridge/LICENSE` and
-  `THIRD_PARTY_NOTICES`, and both files are attached to every release next to
-  the binaries. The second one holds the license texts and copyright notices
-  of the Go modules compiled into `veilbridged` and of the npm packages in the
-  web panel; it is generated from the build and checked against the built
-  binaries, so it cannot fall behind them. Until now the binaries and
-  packages carried no license text at all.
 - **A subnet rule "through the tunnel" now sends the traffic through the
   tunnel** (#47). Until now it marked the packets and nothing routed the mark,
   so the traffic left by the uplink, and devices on the local network could
@@ -205,6 +197,23 @@ in [`RELEASING.md`](./RELEASING.md). Each release also has written notes in
   screen showed it away (#60). Both screens now count the same devices — the
   ones the access points and the bridge hear — and say "nobody" instead of
   "0 devices".
+
+## [0.2.0] — 2026-12-14
+
+The first stable release of the `v0.2` line, built from the `release/v0.2`
+branch: the daemon of `v0.2.0-beta3`, and packages and a release that carry
+the license texts of everything compiled in. Everything `v0.2` adds since
+`v0.1.2` is in the pre-release sections below.
+
+### Fixed
+- **The licenses of what is inside the binary now come with it** (#63). The
+  packages install `/usr/share/doc/veilbridge/LICENSE` and
+  `THIRD_PARTY_NOTICES`, and both files are attached to every release next to
+  the binaries. The second one holds the license texts and copyright notices
+  of the Go modules compiled into `veilbridged` and of the npm packages in the
+  web panel; it is generated from the build and checked against the built
+  binaries, so it cannot fall behind them. Until now the binaries and
+  packages carried no license text at all.
 
 ## [0.2.0-beta3] — 2026-10-10 — pre-release
 
@@ -530,6 +539,7 @@ First public release.
 - `-demo` mode, `-version`, static binaries for amd64 and arm64 with the UI embedded.
 
 [Unreleased]: https://github.com/veilbridge-os/veilbridge/compare/v0.2.0-beta1...HEAD
+[0.2.0]: https://github.com/veilbridge-os/veilbridge/compare/v0.2.0-beta3...v0.2.0
 [0.2.0-beta3]: https://github.com/veilbridge-os/veilbridge/compare/v0.2.0-beta2...v0.2.0-beta3
 [0.2.0-beta2]: https://github.com/veilbridge-os/veilbridge/compare/v0.2.0-beta1...v0.2.0-beta2
 [0.2.0-beta1]: https://github.com/veilbridge-os/veilbridge/compare/v0.2.0-alpha2...v0.2.0-beta1
